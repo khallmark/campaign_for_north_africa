@@ -4,7 +4,8 @@
 use crate::official::{
     fuel,
     rng::RecordedRng,
-    state::{Calendar, FuelPoints, RngState, Side, Supplies},
+    state::{Calendar, FuelPoints, Mode, RngState, Side, Supplies},
+    strength::Allocation,
 };
 use cna_map::{geometry, hex::HexId};
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,8 @@ pub struct Piece {
 #[serde(deny_unknown_fields)]
 pub struct Setup {
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<Mode>,
     pub calendar: Calendar,
     pub first: Side,
     pub pieces: Vec<Piece>,
@@ -46,6 +49,8 @@ pub enum Order {
     Combat {
         attacker: usize,
         defender: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        allocation: Option<Allocation>,
         attacker_lost: bool,
         defender_lost: bool,
         note: String,
@@ -170,6 +175,10 @@ impl Game {
         &self.save.setup.name
     }
 
+    pub fn mode(&self) -> Option<Mode> {
+        self.save.setup.mode
+    }
+
     /// Validate on a working copy: a rejected order changes neither state nor dice.
     pub fn apply(&mut self, order: Order) -> Result<(), &'static str> {
         if self.save.orders.len() >= 10000 {
@@ -251,11 +260,16 @@ impl Game {
             Order::Combat {
                 attacker,
                 defender,
+                allocation,
                 attacker_lost,
                 defender_lost,
                 note: reason,
             } => {
                 note(reason)?;
+                let strength = match allocation {
+                    Some(terms) => format!("{}; ", terms.summary()?),
+                    None => String::new(),
+                };
                 self.own(*attacker)?;
                 let target = self
                     .pieces
@@ -264,7 +278,7 @@ impl Game {
                     .ok_or("Choose a surviving enemy counter.")?;
                 target.eliminated = *defender_lost;
                 self.own(*attacker)?.eliminated = *attacker_lost;
-                Ok(format!("Combat {attacker} → {defender}: attacker eliminated={attacker_lost}, defender eliminated={defender_lost}. Player-adjudicated result: {reason}"))
+                Ok(format!("Combat {attacker} → {defender}: {strength}attacker eliminated={attacker_lost}, defender eliminated={defender_lost}. Player-adjudicated result: {reason}"))
             }
             Order::Supplies {
                 id,

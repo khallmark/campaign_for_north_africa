@@ -136,6 +136,9 @@
 .play-panel textarea { min-height: 90px; resize: vertical; }
 .play-panel input[type=checkbox] { margin-right: 8px; }
 .play-panel summary { cursor: pointer; }
+.combat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 0 16px; }
+.combat-grid > * { min-width: 0; }
+#strength-fields { padding: 14px; border: 1px solid var(--line); border-radius: 6px; }
 .play-panel .dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .score-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 0 16px; }
 .score-grid label { margin: 8px 0; }

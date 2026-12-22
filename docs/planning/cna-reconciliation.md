@@ -47,4 +47,6 @@ Stage 0: simulation E1 scaffold (workspace members, `npm run test:browser`, owne
 
 ## Remaining blockers and decisions for Kevin
 
-Listed in `cna-dag.manifest.json` → `decisions_for_kevin`: the eight adjudications, map-art redistribution, counter/generated-asset distribution, and approval to merge `origin/feat/identity-art-batch-19` (which contains batch-18; 55 + 6 = 61 sets). Cross-project blockers must be created as Linear relations from `cross_project_edges` in a second pass and re-read for equality; the devkit schema cannot hold them.
+Kevin approved the [eight rules decisions](../../data/rules/adjudications.json) on 2026-12-22. These decisions supersede the pending recommendations in the original plans. Approval does not certify implementation or grant permission to distribute artwork.
+
+The separate questions in `cna-dag.manifest.json` → `decisions_for_kevin` concern map-art redistribution, counter/generated-asset distribution, and approval to merge `origin/feat/identity-art-batch-19` (which contains batch-18; 55 + 6 = 61 sets). Cross-project blockers must be created as Linear relations from `cross_project_edges` in a second pass and re-read for equality; the devkit schema cannot hold them.

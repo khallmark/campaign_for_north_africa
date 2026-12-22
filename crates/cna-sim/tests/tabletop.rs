@@ -10,6 +10,7 @@ fn game() -> Game {
 fn starting(turn: u16, stage: u8) -> Game {
     Game::new(Setup {
         name: "Integration fixture — no historical deployment claim".into(),
+        mode: None,
         calendar: Calendar::new(turn, stage).unwrap(),
         first: Side::Axis,
         seed: 97,
@@ -26,6 +27,37 @@ fn starting(turn: u16, stage: u8) -> Game {
             .to_vec(),
     })
     .unwrap()
+}
+
+#[test]
+fn replay_validates_commitments_and_preserves_legacy_orders() {
+    let mut g = game();
+    g.apply(Order::Combat {
+        attacker: 1,
+        defender: 2,
+        allocation: None,
+        attacker_lost: false,
+        defender_lost: true,
+        note: "Manual resolution".into(),
+    })
+    .unwrap();
+    let legacy = g.save();
+    assert!(!legacy.contains("allocation"));
+    assert!(!legacy.contains("\"mode\""));
+    assert_eq!(Game::load(&legacy).unwrap().save(), legacy);
+    let mut save: serde_json::Value = serde_json::from_str(&legacy).unwrap();
+    save["orders"][0]["allocation"] = serde_json::json!({
+        "fire": "anti_armor", "attack": [[5, 0]], "defense": []
+    });
+    assert!(Game::load(&save.to_string()).is_err());
+    save["orders"][0]["allocation"]["attack"][0][1] = 3.into();
+    let restored = Game::load(&save.to_string()).unwrap();
+    assert!(restored
+        .log
+        .last()
+        .unwrap()
+        .contains("Anti-armor · 15 raw → 2 actual"));
+    assert!(restored.pieces[1].eliminated);
 }
 
 #[test]
@@ -192,6 +224,7 @@ fn hotseat_round_trip_keeps_orders_exact_stock_dice_and_finished_result() {
     game.apply(Order::Combat {
         attacker: 2,
         defender: 1,
+        allocation: None,
         attacker_lost: false,
         defender_lost: true,
         note: "Result adjudicated from rulebook".into(),
@@ -248,6 +281,7 @@ fn invalid_orders_and_saves_cannot_change_position_or_skip_both_players() {
         Order::Combat {
             attacker: 1,
             defender: 1,
+            allocation: None,
             attacker_lost: true,
             defender_lost: true,
             note: "Own counter".into(),

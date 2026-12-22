@@ -33,9 +33,40 @@ async function startGame(page: Page, firstPlayer = 'axis', finalStage = false) {
   await page.getByRole('button', { name: 'Play / Save', exact: true }).click();
   await page.getByLabel('Operation / setup reference').fill('Browser integration fixture, not a historical setup');
   await page.getByLabel('First player (adjudicated initiative)').selectOption(firstPlayer);
+  await page.getByLabel('Rules mode').selectOption({ label: 'Abstract logistics, detailed air (§47)' });
   await page.getByRole('button', { name: 'Start hot-seat game', exact: true }).click();
   return errors;
 }
+
+test('combat uses one target total and replays strength with the setup mode', async ({ page }) => {
+  const errors = await startGame(page, 'commonwealth');
+  await page.locator('#board-roster [data-counter="1"]').click();
+  await page.getByRole('button', { name: 'Combat result', exact: true }).click();
+  const fire = page.getByLabel('Combat strength');
+  const attack = page.getByLabel('Attack rating');
+  const output = page.locator('#strength-total');
+  await fire.selectOption('assault');
+  await attack.fill('9x1');
+  await page.getByLabel('Defense rating').fill('4*2');
+  await expect(output).toContainText('9 raw → 9 actual · Defense 8 raw → 8 actual');
+  await fire.selectOption('barrage');
+  await expect(page.getByLabel('Defense rating')).toBeHidden();
+  await attack.fill('9×3 +');
+  await note(page, 'Barrage against one target');
+  const record = page.getByRole('button', { name: 'Record order' });
+  await record.click();
+  await expect(page.getByRole('alert')).toContainText('Use whole rating');
+  await attack.fill('9×3 + 18x3 + 9*3');
+  await expect(output).toHaveText('Barrage · 108 raw → 11 actual');
+  await record.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('button', { name: 'Play / Save', exact: true }).click();
+  await expect(page.locator('.play-log')).toContainText('Barrage · 108 raw → 11 actual');
+  await expect(page.locator('.play-panel .play-summary').first()).toContainText('Abstract logistics, detailed air (§47)');
+  await expect(page.getByLabel('Rules mode')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
 
 test('campaign ends by points after both final portions, including half points', async ({ page }) => {
   const errors = await startGame(page, 'axis', true);

@@ -5,14 +5,26 @@ use crate::{document, view::escape};
 use cna_sim::{
     contract::route::Points,
     official::state::{
-        AmmunitionPoints, Calendar, FuelPoints, Side, StoresPoints, Supplies, WaterPoints,
+        AmmunitionPoints, Calendar, FuelPoints, Mode, Side, StoresPoints, Supplies, WaterPoints,
     },
     tabletop::{side_name, Game, Order, Piece, Setup},
 };
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlInputElement, HtmlSelectElement, HtmlTextAreaElement};
 
+mod combat;
+pub(super) use combat::preview;
 mod victory;
+
+const MODES: [(Mode, &str); 4] = [
+    (Mode::Detailed, "Detailed logistics and air"),
+    (
+        Mode::DetailedLogisticsAbstractAir58,
+        "Detailed logistics, abstract air (§58)",
+    ),
+    (Mode::Abstract32, "Abstract logistics and air (§32)"),
+    (Mode::Abstract47, "Abstract logistics, detailed air (§47)"),
+];
 
 const SAVE_KEY: &str = "cna-rulebook-session-v1";
 const LIMITS: &str = "Local, open-information hot-seat. Players adjudicate terrain, CP, reaction, combat, supply access and all rulebook phases. This is not the certified official simulation. No historical setup or ratings are invented. Do not put passwords or private save credentials in notes.";
@@ -31,14 +43,15 @@ fn text(id: &str) -> String {
         .unchecked_into::<HtmlTextAreaElement>()
         .value()
 }
-fn first() -> Side {
-    match document()
-        .get_element_by_id("play-first")
+fn selection(id: &str) -> String {
+    document()
+        .get_element_by_id(id)
         .unwrap()
         .unchecked_into::<HtmlSelectElement>()
         .value()
-        .as_str()
-    {
+}
+fn first() -> Side {
+    match selection("play-first").as_str() {
         "axis" => Side::Axis,
         _ => Side::Commonwealth,
     }
@@ -228,8 +241,16 @@ impl Board {
                     })
                 })
                 .collect::<Result<Vec<_>, &'static str>>()?;
+            let selected_mode = selection("play-mode");
             return self.install_game(Game::new(Setup {
                 name: input("play-name"),
+                mode: Some(
+                    MODES
+                        .iter()
+                        .find(|(_, label)| *label == selected_mode)
+                        .ok_or("Choose a rules mode.")?
+                        .0,
+                ),
                 calendar: Calendar::new(self.turn as u16, self.stage as u8)?,
                 first: first(),
                 pieces,
@@ -274,11 +295,8 @@ impl Board {
                     },
                     "play-combat" => Order::Combat {
                         attacker: id,
-                        defender: document()
-                            .get_element_by_id("play-target")
-                            .unwrap()
-                            .unchecked_into::<HtmlSelectElement>()
-                            .value()
+                        allocation: combat::allocation()?,
+                        defender: selection("play-target")
                             .parse()
                             .map_err(|_| "Choose an enemy counter.")?,
                         attacker_lost: document()
@@ -371,7 +389,14 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
             format!(
                 r#"<h2>{}</h2><p class="play-summary">{}</p>{}<p>{LIMITS}</p>{controls}<details><summary>Save / replace this game</summary><p>Autosaved in this browser after each accepted order. Copy this JSON to back it up; importing replaces the current game only after validation. Saves contain both players’ open information and notes.</p><label>Session JSON<textarea id="play-save" spellcheck="false">{}</textarea></label>{}</details><h3>Order log (latest 100)</h3><ol class="play-log">{log}</ol>"#,
                 escape(game.name()),
-                status(game),
+                format_args!(
+                    "{} · {}",
+                    status(game),
+                    MODES
+                        .iter()
+                        .find(|(mode, _)| Some(*mode) == game.mode())
+                        .map_or("Legacy save: mode unspecified", |(_, label)| *label)
+                ),
                 victory::summary(game),
                 escape(&game.save()),
                 submit("play-import", "Replace with imported game")
@@ -380,7 +405,7 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
             format!(
                 r#"<h2>Play on this board</h2><p>{LIMITS}</p><p>1. Use Reinforcements to add counters for both sides and place them.<br>2. Set the starting week/stage in Campaign calendar.<br>3. Agree the scenario setup and initiative using the rulebook, then start here. Supplies begin unknown, not zero. No AI or network opponent: pass this browser between players.</p><div class="play-fields">{}{}{}<p>Dice seed is public and reproducible, not a competitive secret.</p></div>{}<details><summary>Import a saved game</summary><label>Session JSON<textarea id="play-save" spellcheck="false"></textarea></label><button data-action="play-import">Import game</button></details>"#,
                 field("play-name", "Operation / setup reference", ""),
-                first_field(),
+                format_args!("{}<label>Rules mode (fixed at setup)<select id=\"play-mode\">{}</select></label>", first_field(), MODES.iter().map(|(_, label)| format!("<option>{label}</option>")).collect::<String>()),
                 field("play-seed", "Dice seed", "2026"),
                 submit("play-start", "Start hot-seat game")
             )
@@ -401,7 +426,7 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
             "play-move" => format!("<h2>Move counter {}</h2><p>Adjudicate the entire route, terrain, CP, reactions and breakdowns first. Geometry membership does not establish legality. Enter the resulting destination. Blank fuel cost means fuel is tracked off-board; a specified cost requires a supply ledger.</p>{}{}", piece.id, field("play-destination", "Destination hex", &piece.hex.to_string()), field("play-fuel-cost", "Adjudicated fuel cost (optional)", "")),
             "play-combat" => {
                 let options: String = b.game.as_ref().unwrap().pieces.iter().filter(|p| p.side != piece.side && !p.eliminated).map(|p| format!("<option value=\"{}\">{} · {} · counter {}</option>", p.id, escape(&b.inventory.find(&p.identity).unwrap().name), p.hex, p.id)).collect();
-                format!("<h2>Record combat result</h2><p>Resolve range, fire, morale, retreat, TOE losses and expenditure with the rulebook. Record partial losses in the adjudication; check elimination only if the entire counter is removed. This does not calculate a combat result.</p><label>Enemy counter<select id=\"play-target\">{options}</select></label><label><input type=\"checkbox\" id=\"play-attacker-lost\" />Attacker eliminated</label><label><input type=\"checkbox\" id=\"play-defender-lost\" />Defender eliminated</label>")
+                combat::panel(&options)
             }
             "play-supplies" => {
                 let s = piece.supplies;

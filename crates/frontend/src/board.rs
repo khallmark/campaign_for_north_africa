@@ -576,6 +576,9 @@ pub fn mount() -> Result<(), JsValue> {
         let Some(target) = event.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
             return;
         };
+        if target.id().starts_with("strength-") {
+            play::preview();
+        }
         BOARD.with(|b| {
             let b = b.borrow();
             if target.has_attribute("data-inventory-filter") && event.type_() == "input" {

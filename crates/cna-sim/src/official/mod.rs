@@ -4,3 +4,4 @@ pub mod initiative;
 pub mod reducer;
 pub mod rng;
 pub mod state;
+pub mod strength;

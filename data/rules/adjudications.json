@@ -1,0 +1,58 @@
+[
+  {
+    "id": "ADJ-11.32", "decision": "decided", "decided_by": "Kevin", "date": "2026-12-22",
+    "sources": ["L21 §§11.32–38", "1979 §11.32"],
+    "question": "How do raw ratings become actual strength?",
+    "observations": "Neither the printed +10 nor the integrated ×10 produces 11 from 108.",
+    "ruling": "Sum rating times committed TOE against one target, divide by ten and round halves up. Keep raw AA and raw close assault or probe when both totals are below ten. Exclude armor protection and vulnerability."
+  },
+  {
+    "id": "ADJ-SHIP", "decision": "decided", "decided_by": "Kevin", "date": "2026-12-22",
+    "sources": ["L21 §30.5", "AL21 §§33, 48, 56.32–34"],
+    "question": "When do tactical shipments move?",
+    "observations": "The specific transport rules distinguish cargo classes that the general sequences combine.",
+    "ruling": "Plan weekly. Move Axis coastal cargo and Commonwealth troop transports in truck convoy, other tactical cargo in organization. Charge port capacity once per handling operation."
+  },
+  {
+    "id": "ADJ-60.45", "decision": "decided", "decided_by": "Kevin", "date": "2026-12-22",
+    "sources": ["SC21 §60.45 and fleet schedule"],
+    "question": "Which Commonwealth ships start available?",
+    "observations": "Port lists exceed the schedule and narrative totals.",
+    "ruling": "Use the schedule: one battleship, three cruisers and seven destroyers. Allow immediate fire and movement from turn 2 stage 1."
+  },
+  {
+    "id": "ADJ-57", "decision": "decided", "decided_by": "Kevin", "date": "2026-12-22",
+    "sources": ["AL21 §§47.12, 57", "SC21 §60.44"],
+    "question": "Which Commonwealth supply bases count?",
+    "observations": "The general rule names only Cairo.",
+    "ruling": "Use Cairo. Include Alexandria where the mode or scenario explicitly names both, including §§47.12 and 60.44."
+  },
+  {
+    "id": "ADJ-63.2", "decision": "decided", "decided_by": "Kevin", "date": "2026-12-22",
+    "sources": ["SC21 §63.2", "campaign turn track"],
+    "question": "When do the El Alamein scenarios end?",
+    "observations": "Turn 111 would extend the short game beyond the long game.",
+    "ruling": "End The Last Chance after turn 102 stage 3 and The Long Retreat after December IV 1942."
+  },
+  {
+    "id": "ADJ-ERR", "decision": "decided", "decided_by": "Kevin", "date": "2026-12-22",
+    "sources": ["September 1979 addenda", "incorporated errata", "July 2021 rules"],
+    "question": "Which corrections apply?",
+    "observations": "Integrated sources can already include an erratum.",
+    "ruling": "Apply published corrections once. Use consistent July text and distinguish editorial changes from corrections."
+  },
+  {
+    "id": "ADJ-MODES", "decision": "decided", "decided_by": "Kevin", "date": "2026-12-22",
+    "sources": ["L21 §32", "AL21 §§47, 58"],
+    "question": "Which combinations of logistics and air rules can be selected?",
+    "observations": "Switching mid-session risks duplicate expenditure.",
+    "ruling": "Save and lock the setup choice: both detailed, abstract air only (§58), both abstract (§32), or abstract logistics only (§47)."
+  },
+  {
+    "id": "ADJ-OOB", "decision": "decided", "decided_by": "Kevin", "date": "2026-12-22",
+    "sources": ["L21 §§4.43, 19, 20", "printed order of battle", "VASSAL 2.1 changelog"],
+    "question": "Which force listing governs setup?",
+    "observations": "The module changes some designations and removes first-line trucks from scenario maps.",
+    "ruling": "Prefer the corrected printed order of battle to module edits. Track first-line trucks on formation sheets without duplicate counters."
+  }
+]

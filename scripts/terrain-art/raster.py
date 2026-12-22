@@ -1,6 +1,6 @@
 # /// script
-# requires-python = ">=3.11"
-# dependencies = ["Pillow==12.0.0", "numpy==2.3.4"]
+# requires-python = ">=3.12"
+# dependencies = ["Pillow==13.0.0", "numpy==2.5.5"]
 # ///
 """Bake original materials into display tiles. Never reads private source images.
 

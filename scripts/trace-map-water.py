@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # /// script
-# requires-python = ">=3.11"
-# dependencies = ["Pillow==13.0.0", "numpy==2.4.6", "opencv-python-headless==5.0.0.93"]
+# requires-python = ">=3.12"
+# dependencies = ["Pillow==13.0.0", "numpy==2.5.5", "opencv-python-headless==5.1.0.95"]
 # ///
 """Trace source water, dry-wadi and scarp ink without assigning movement rules.
 

@@ -173,15 +173,21 @@ fn census_release_guard_rejects_pending_tiles_but_allows_explicit_local_research
     .unwrap();
     assert!(check(false).status.success());
     // Text proves renamed locked copies are rejected without original images
-    // or hydrated PDFs in the default suite.
+    // or hydrated PDFs in the default suite. The XML spans many hash buffers
+    // and ends in a partial buffer; the small text fits in a single read.
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    fs::copy(
-        root.join("docs/CNAv2.1.0/Read me.txt"),
-        bundle.join("renamed.txt"),
-    )
-    .unwrap();
-    let copied = check(false);
-    assert!(!copied.status.success());
-    assert!(String::from_utf8_lossy(&copied.stderr).contains("locked original source"));
+    for source in ["Read me.txt", "buildFile.xml"] {
+        let mut bytes = fs::read(root.join("docs/CNAv2.1.0").join(source)).unwrap();
+        let renamed = bundle.join("renamed.txt");
+        fs::write(&renamed, &bytes).unwrap();
+        let copied = check(false);
+        assert!(!copied.status.success());
+        assert!(String::from_utf8_lossy(&copied.stderr).contains("locked original source"));
+        // Size alone cannot reject a file; hashing must include its last byte.
+        *bytes.last_mut().unwrap() ^= 1;
+        fs::write(&renamed, &bytes).unwrap();
+        assert!(check(false).status.success());
+        fs::remove_file(renamed).unwrap();
+    }
     fs::remove_dir_all(bundle).unwrap();
 }

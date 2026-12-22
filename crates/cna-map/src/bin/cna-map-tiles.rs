@@ -45,7 +45,7 @@ struct Tile {
 }
 
 fn hash(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex::encode(Sha256::digest(bytes))
 }
 
 fn plan(width: u32, height: u32, source_sha256: String) -> Manifest {

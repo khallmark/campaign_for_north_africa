@@ -66,8 +66,8 @@ time {
       sh -s -- -y --profile minimal --default-toolchain none
   fi
   rustup target add wasm32-unknown-unknown
-  if [[ "$(wasm-bindgen --version 2>/dev/null || true)" != 'wasm-bindgen 0.2.105' ]]; then
-    cargo install wasm-bindgen-cli --version 0.2.105 --locked
+  if [[ "$(wasm-bindgen --version 2>/dev/null || true)" != 'wasm-bindgen 0.2.130' ]]; then
+    cargo install wasm-bindgen-cli --version 0.2.130 --locked
   fi
   cargo fetch --locked
 }

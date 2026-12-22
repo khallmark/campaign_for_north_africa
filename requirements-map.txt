@@ -1,4 +1,4 @@
-# Private raster regeneration only; normal SQLite/model tests need no extra packages.
-numpy==2.4.6
-opencv-python-headless==5.0.0.93
+# Private raster regeneration requires Python 3.12+; normal SQLite/model tests need no extra packages.
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
 Pillow==13.0.0

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["Pillow==12.0.0"]
+# dependencies = ["Pillow==13.0.0"]
 # ///
 """Extract original Painter masters and verify the layered art contract."""
 

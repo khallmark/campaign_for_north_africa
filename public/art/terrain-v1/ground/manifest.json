@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "inputs_sha256": "49f133de65e514d596e7bbf2e75b445cec3493696122290ef378300f7803f10d",
+  "inputs_sha256": "a2632d45f91158d85ef6e11453c951e01eb716bfbd6d9749ad90fe5a35357933",
   "board_width": 14310,
   "board_height": 4632,
   "tile_size": 512,

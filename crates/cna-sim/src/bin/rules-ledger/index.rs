@@ -34,7 +34,7 @@ struct Alias {
 
 fn checked_bytes(root: &Path, path: &str, digest: &str) -> Result<Vec<u8>> {
     let bytes = fs::read(root.join(path))?;
-    if format!("{:x}", Sha256::digest(&bytes)) != digest {
+    if hex::encode(Sha256::digest(&bytes)) != digest {
         return Err(format!(
             "source SHA256 mismatch: {path}; restore the pinned source or review provenance"
         )

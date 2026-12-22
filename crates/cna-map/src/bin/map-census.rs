@@ -241,12 +241,12 @@ fn census(root: &Path) -> Result<Census> {
     }
     Ok(Census {
         schema_version: 1,
-        source: Source { path: SOURCE.into(), sha256: format!("{:x}", Sha256::digest(xml.as_bytes())) },
+        source: Source { path: SOURCE.into(), sha256: hex::encode(Sha256::digest(xml.as_bytes())) },
         map_name: attribute(map, "mapName")?.into(),
         board_name: attribute(board, "name")?.into(),
         image: Image {
             file_name,
-            source: Source { path: image_path, sha256: format!("{:x}", digest.finalize()) },
+            source: Source { path: image_path, sha256: hex::encode(digest.finalize()) },
             width,
             height,
         },
@@ -330,8 +330,15 @@ fn check_original_sources(path: &Path, sources: &SourceLock) -> Result<()> {
         // reject renamed byte-for-byte source copies in release assets.
         let mut file = fs::File::open(path)?;
         let mut digest = Sha256::new();
-        std::io::copy(&mut file, &mut digest)?;
-        let hash = format!("{:x}", digest.finalize());
+        let mut buffer = [0; 65536];
+        loop {
+            let n = file.read(&mut buffer)?;
+            if n == 0 {
+                break;
+            }
+            digest.update(&buffer[..n]);
+        }
+        let hash = hex::encode(digest.finalize());
         if sources.files.values().any(|s| s.sha256 == hash) {
             return Err(format!(
                 "locked original source is not publishable: {}",
@@ -394,7 +401,7 @@ fn anchor_crops(root: &Path) -> Result<()> {
     use cna_map::{calibration, geometry, hex::HexId};
     use image::{imageops, Rgb};
     let bytes = fs::read(root.join("docs/CNAv2.1.0/images/CNA Map Vassal Mitch Guthrie 2021.png"))?;
-    if format!("{:x}", Sha256::digest(&bytes)) != calibration::SOURCE_SHA256 {
+    if hex::encode(Sha256::digest(&bytes)) != calibration::SOURCE_SHA256 {
         return Err(
             "anchor observations refer to a different source image; remeasure before calibration"
                 .into(),

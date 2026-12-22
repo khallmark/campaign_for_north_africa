@@ -2,15 +2,20 @@
 
 ## Prerequisites (Linux and macOS)
 
-Use Node from `.node-version` (24.22.1), bundled npm, Git, Python 3.11+, and
+Use Node from `.node-version` (26.15.1 LTS), bundled npm, Git, Python 3.11+, and
 Rust/rustfmt/Clippy plus `wasm32-unknown-unknown` from `rust-toolchain.toml`
-(1.99.1). Install Rust with rustup and keep `$HOME/.cargo/bin` on PATH.
+(1.100.1). CI uses Python 3.15.3; optional NumPy/SciPy map regeneration requires
+Python 3.12+. Install Rust with rustup and keep `$HOME/.cargo/bin` on PATH.
+
+Vite remains on the maintained 7.3 line. Vite 8.4.4 returns HTTP 500 instead of
+403/404 for an encoded private-image import in `test:private-review`; retain
+those assertions when revisiting the major upgrade.
 
 ```sh
 export PATH="$HOME/.cargo/bin:$PATH"
 rustup show                 # Installs the repository-pinned toolchain if needed
 rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.105 --locked
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
 npm ci --include=dev
 npx playwright install --with-deps chromium
 npm run check:ci

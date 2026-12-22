@@ -76,7 +76,7 @@ event and advance revision, but do not change calendar, resources or RNG.
 consumer is migrated to this API. Synthetic test kernels separately exercise
 random draws and rejection after tentative mutations; they are not game orders.
 
-The implementation pins `rand_chacha = 0.3.1` with default features disabled
+The implementation pins `rand_chacha = 0.10.0` with default features disabled
 (no OS randomness). `RecordedRng::bounded(upper)` returns `0..upper`, discarding
 words below `(2^32 mod upper)` and recording the discarded words too. The retained
 range has a count divisible by `upper`, so modulo introduces no bias. Even an

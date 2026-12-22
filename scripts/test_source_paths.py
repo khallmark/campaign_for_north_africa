@@ -1,6 +1,6 @@
 # /// script
-# requires-python = ">=3.11"
-# dependencies = ["Pillow==13.0.0", "numpy==2.4.6", "opencv-python-headless==5.0.0.93", "scikit-image==0.26.0", "scipy==1.17.1"]
+# requires-python = ">=3.12"
+# dependencies = ["Pillow==13.0.0", "numpy==2.5.5", "opencv-python-headless==5.1.0.95", "scikit-image==0.26.0", "scipy==1.18.1"]
 # ///
 """Display geometry controls: uv run scripts/test_source_paths.py (no private scan)."""
 import importlib.util

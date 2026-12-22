@@ -41,7 +41,7 @@ fn tiles_are_deterministic_cropped_and_incrementally_verified() {
     assert_eq!(manifest["tile_size"], 512);
     assert_eq!(
         manifest["source_sha256"],
-        format!("{:x}", Sha256::digest(fs::read(&source).unwrap()))
+        hex::encode(Sha256::digest(fs::read(&source).unwrap()))
     );
     let levels = manifest["levels"].as_array().unwrap();
     assert_eq!(levels.len(), 2);
@@ -62,7 +62,7 @@ fn tiles_are_deterministic_cropped_and_incrementally_verified() {
         );
         let path = out.join(format!("1/{x}_{y}.png"));
         let bytes = fs::read(&path).unwrap();
-        assert_eq!(tile["sha256"], format!("{:x}", Sha256::digest(&bytes)));
+        assert_eq!(tile["sha256"], hex::encode(Sha256::digest(&bytes)));
         assert_eq!(tile["bytes"], bytes.len());
         let decoded = image::open(path).unwrap().to_rgba8();
         // Independent bounds: last column is 3px, last row 7px, never 512px padding.

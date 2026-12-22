@@ -2,7 +2,7 @@
 use super::{reducer::Unavailable, state::RngState};
 use crate::contract::command::RandomDraw;
 use rand_chacha::{
-    rand_core::{RngCore, SeedableRng},
+    rand_core::{Rng, SeedableRng},
     ChaCha8Rng,
 };
 use std::num::NonZeroU32;

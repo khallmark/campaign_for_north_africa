@@ -22,13 +22,14 @@ pub(crate) fn panel(app: &App) -> String {
     }).collect();
     let orders = orders(app, u, source);
     format!(
-        r#"<div class="panel-heading"><span>Formation details</span><span class="hex-coordinate">{:02}:{:02}</span></div>
+        r#"<div class="panel-heading"><span>{}</span><span class="hex-coordinate">{:02}:{:02}</span></div>
+    <section class="orders-panel">{orders}</section>
     <section class="unit-detail"><div class="allegiance"><i class="faction-dot {}"></i>{}<span>{}</span></div>
     <div class="unit-portrait"><div class="portrait-ring"></div><img src="{}" alt="{}"/><span class="unit-stamp">{}</span></div>
     <h2>{}</h2><p class="unit-subtitle">{} · {} · range {}</p><p class="artwork-status">{}</p><div class="strength-line"><span>Sandbox strength</span><strong>{}<small>%</small></strong></div>
     <div class="strength-track"><span style="width:{}%"></span></div><div class="capability"><span>Capability points</span><div aria-label="{} of {} capability points">{cp}<strong>{}/{}</strong></div></div>{}</section>
-    <section class="supplies-panel"><div class="section-title"><h3>Field supplies</h3><span class="supply-state {}">{}</span></div>{resources}{}</section>
-    <section class="orders-panel"><h3>{}</h3>{orders}</section>"#,
+    <section class="supplies-panel"><div class="section-title"><h3>Field supplies</h3><span class="supply-state {}">{}</span></div>{resources}{}</section>"#,
+        escape(&u.name),
         u.c + 1,
         u.r + 1,
         u.side,
@@ -38,7 +39,7 @@ pub(crate) fn panel(app: &App) -> String {
             "infantry" => "×",
             _ => "◇",
         },
-        escape(&app.inventory.portrait(u)),
+        escape(app.inventory.portrait(u).trim_start_matches('/')),
         u.role().name,
         escape(&u.short),
         escape(&u.name),
@@ -76,11 +77,6 @@ pub(crate) fn panel(app: &App) -> String {
             )
         } else {
             String::new()
-        },
-        if friendly {
-            "Issue orders"
-        } else {
-            "Reconnaissance"
         }
     )
 }

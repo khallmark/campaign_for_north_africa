@@ -1,6 +1,6 @@
 # The Campaign for North Africa — Field Command
 
-A full-board review workspace for SPI's _The Campaign for North Africa_: pan and zoom the supplied map, browse source records, arrange explicitly user-placed planning counters, and inspect the 111-Game-Turn calendar. The old fictional Tobruk teaching scenario is no longer mounted. An official simulation and historical deployments are not loaded.
+[Play The Road to Tobruk](https://khallmark.github.io/campaign_for_north_africa/?solo) against the Axis AI, or open the full board for hot-seat play, planning counters, source records and the 111-Game-Turn calendar. The solo battle uses fictional forces and simplified rules. It does not simulate the full historical campaign.
 
 ## Rulebook hot-seat play
 
@@ -42,10 +42,9 @@ npm run build
 
 ### GitHub Pages
 
-The **Deploy Pages** workflow is manual: select the validated source branch and
-enter its full commit SHA as `expected_sha`. A mismatched head fails before build;
-pushes never deploy automatically. Enable **Settings → Pages → GitHub Actions**
-before the first release. The workflow must exist on the default branch to dispatch.
+**Validate** publishes pushes to `main` after both platform checks pass. For a
+manual **Deploy Pages** run, select the validated ref and enter its full commit
+SHA as `expected_sha`. A mismatched head fails before build.
 
 The release builds with `CNA_PUBLIC_BASE=/campaign_for_north_africa/`, exercises
 that path in Chromium, and uploads only `dist/`. Existing source-fingerprint and
@@ -138,9 +137,9 @@ scenario identities and official rules remain unverified.
 
 Canonical identity IDs are preserved. Displayed illustrations are generated artwork, not canonical game-token images. Missing artwork stays labelled. Section-local positions use the map geometry's VASSAL-derived IDs, not certified printed aliases; no cross-section adjacency or occupancy merging is inferred.
 
-## Retained teaching model (not mounted)
+## Solo operation
 
-The following behavior documents the preserved sandbox code and regression tests, not the full-board review UI:
+Choose **Play solo** or open `?solo`. The browser saves accepted orders separately from the full board and replays them on reload. You can deploy one optional reinforcement along the eastern edge during the first stage.
 
 - Select a Commonwealth formation on the map or in the order of battle.
 - **Move:** choose a highlighted destination. Ground movement costs 1 CP in desert and 2 on ridges. Motorized units use 8 fuel per CP; foot troops and camel scouts do not. Ships stay at sea; aircraft cross land, sea, occupied hexes and ground control for 1 CP per hex, but cannot end on an occupied hex. Entering an armed enemy's adjacent hex in the same ground/naval domain ends movement.

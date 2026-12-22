@@ -73,6 +73,8 @@
 .empty-unit { padding: 16px 0; }
 .empty-unit > svg { width: 28px; height: 28px; color: var(--olive); }
 .add-counter { width: 100%; margin-top: 16px; font-size: 13px; }
+.solo-link { display: block; padding: 11px 14px; border-radius: 5px; background: var(--olive); color: white; text-decoration: none; text-align: center; font-weight: 600; }
+.solo-link:hover { background: #32472e; }
 .board-roster-unit { display: flex; width: 100%; padding: 8px 6px; gap: 8px; border: 1px solid transparent; justify-content: flex-start; text-align: left; margin-bottom: 5px; }
 .board-roster-unit[aria-pressed=true] { background: #e5e9dc; border-color: #b5bfa5; }
 .board-roster-unit strong { display: block; font-size: 13px; font-weight: 500; }

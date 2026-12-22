@@ -138,13 +138,14 @@ pub fn update(app: &mut App) {
         .set_inner_html(&supplies);
     let mut moves: Vec<_> = if app.mode == "move" {
         reachable(&app.game, app.selected()).into_iter().collect()
-    } else if app.mode == "deploy" && app.game.outcome.is_none() {
+    } else if app.mode == "deploy" && crate::solo::reserve_available(&app.game) {
         app.deployment
             .as_ref()
             .and_then(|d| role(&d.role_id))
             .map(|role| {
                 all_hexes()
                     .into_iter()
+                    .filter(|&h| crate::solo::entry_hex(h))
                     .filter(|&h| passable(role, h) && unit_at(&app.game, h).is_none())
                     .map(|h| (h, 0))
                     .collect()
@@ -183,7 +184,7 @@ pub fn update(app: &mut App) {
         let target = (app.mode == "attack" && can_attack(&app.game, app.selected(), Some(u)))
             || (app.mode == "support" && can_support(&app.game, app.selected(), Some(u)));
         let (x, y) = position(u.hex());
-        let portrait = escape(&app.inventory.portrait(u));
+        let portrait = escape(app.inventory.portrait(u).trim_start_matches('/'));
         let atlas_path = app.inventory.atlas(u);
         let entry=app.motions.entry(u.id.clone()).or_insert_with(||{
             let node=document().create_element_ns(Some("http://www.w3.org/2000/svg"),"g").unwrap();
@@ -204,7 +205,7 @@ pub fn update(app: &mut App) {
             });
             atlas_image.add_event_listener_with_callback("load", atlas_load.as_ref().unchecked_ref()).unwrap();
             // Missing/loading atlases leave the original upright sprite visible.
-            atlas_image.set_attribute("href", &atlas_path).unwrap();
+            atlas_image.set_attribute("href", atlas_path.trim_start_matches('/')).unwrap();
             layer.append_child(&node).unwrap();
             let destination=Pose{x,y,heading:160.0};UnitMotion{motion:Motion::new(destination),destination,last_pose:None,last_frame:None,node,atlas_viewport,atlas_image,atlas_load}
         });

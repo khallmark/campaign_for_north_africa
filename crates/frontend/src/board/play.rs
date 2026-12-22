@@ -396,8 +396,13 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
         };
         format!("{fields}{}{}", note_field(), submit(name, "Record order"))
     };
+    let solo = if name == "play" {
+        r#"<a href="?solo" target="_blank" rel="noopener">Play Road to Tobruk solo ↗</a> · Separate game in a new tab"#
+    } else {
+        ""
+    };
     (
         "Rulebook hot-seat",
-        format!("<div class=\"play-panel\">{body}</div>"),
+        format!("<div class=\"play-panel\">{solo}{body}</div>"),
     )
 }

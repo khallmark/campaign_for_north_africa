@@ -75,7 +75,7 @@ pub(super) fn roster(b: &Board) -> String {
         r#"<p class="panel-caption">{} planning counters</p>{}<button class="add-counter" data-action="reinforcements">{} Add a counter</button><p class="panel-footnote">No historical deployment loaded.</p>"#,
         b.counters.len(),
         if rows.is_empty() {
-            "<div class=\"panel-empty\"><p>Your board is clear.</p><p>Add an identity from Reinforcements to review its artwork and plan a position.</p></div>"
+            r#"<a class="solo-link" href="?solo">Play solo</a><p class="panel-footnote">Road to Tobruk · 12 stages against the computer</p><div class="panel-empty"><p>Your board is clear.</p><p>Add an identity from Reinforcements to review its artwork and plan a position.</p></div>"#
         } else {
             &rows
         },

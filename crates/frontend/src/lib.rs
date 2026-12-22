@@ -6,6 +6,7 @@ mod inventory;
 mod map;
 mod motion;
 mod movement;
+mod solo;
 mod view;
 
 use cna_sim::*;
@@ -16,6 +17,7 @@ use std::{
 use wasm_bindgen::{prelude::*, JsCast};
 use web_sys::{Element, HtmlDialogElement, KeyboardEvent, MouseEvent};
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Deployment {
     role_id: String,
     identity_id: Option<String>,
@@ -24,6 +26,7 @@ struct Deployment {
 
 struct App {
     game: State,
+    orders: Vec<solo::Order>,
     catalog: catalog::Catalog,
     inventory: inventory::Inventory,
     deployment: Option<Deployment>,
@@ -51,6 +54,7 @@ impl App {
         catalog.apply_identity_artwork(&inventory);
         Self {
             game: new_game(),
+            orders: Vec::new(),
             catalog,
             inventory,
             deployment: None,
@@ -95,8 +99,7 @@ impl App {
                 return;
             };
             if self.mode == "support" {
-                let result = support_unit(&mut self.game, &self.selected, &id);
-                self.apply(result);
+                self.issue(solo::Order::Support(self.selected.clone(), id));
             } else if self.mode == "attack" && unit.side == "axis" {
                 if !can_attack(&self.game, self.selected(), Some(unit)) {
                     self.apply(ActionResult { ok: false, message: "That target is outside this role's attack domain/range, or needs 2 CP, water and 20 ammunition.".into() });
@@ -121,35 +124,17 @@ impl App {
         } else if let Some(hex) = element.get_attribute("data-hex") {
             if let Some((c, r)) = hex.split_once(',') {
                 if let (Ok(c), Ok(r)) = (c.parse(), r.parse()) {
-                    let result = if self.mode == "deploy" {
+                    if self.mode == "deploy" {
                         let Some(deployment) = &self.deployment else {
                             return;
                         };
-                        let result = deploy_unit(
-                            &mut self.game,
-                            &deployment.role_id,
-                            &deployment.side,
-                            Hex { c, r },
-                        );
-                        if result.ok {
-                            let unit = self.game.units.last_mut().unwrap();
-                            unit.identity_id = deployment.identity_id.clone();
-                            if let Some(identity) = unit
-                                .identity_id
-                                .as_deref()
-                                .and_then(|id| self.inventory.find(id))
-                            {
-                                unit.name = identity.name.clone();
-                            }
-                            self.selected = unit.id.clone();
-                            self.mode = "inspect";
+                        if self.issue(solo::Order::Deploy(deployment.clone(), c, r)) {
+                            self.selected = self.game.units.last().unwrap().id.clone();
                             self.deployment = None;
                         }
-                        result
                     } else {
-                        move_unit(&mut self.game, &self.selected, Hex { c, r })
-                    };
-                    self.apply(result);
+                        self.issue(solo::Order::Move(self.selected.clone(), c, r));
+                    }
                 }
             }
         } else {
@@ -177,7 +162,7 @@ impl App {
                         .unchecked_into::<web_sys::HtmlSelectElement>()
                         .value();
                     self.message = format!(
-                        "Choose an empty {} hex for this sandbox reinforcement.",
+                        "Choose a highlighted {} hex along the eastern edge.",
                         role(&role_id).unwrap().domain_name().to_lowercase()
                     );
                     self.deployment = Some(Deployment {
@@ -226,6 +211,7 @@ impl App {
                 "close" => self.modal = None,
                 "confirm-reset" => {
                     self.game = new_game();
+                    self.orders.clear();
                     self.selected = "7arm".into();
                     self.mode = "inspect";
                     self.modal = None;
@@ -234,6 +220,7 @@ impl App {
                     self.motions.clear();
                     self.deployment = None;
                     self.message = "New orders received. Advance west and secure Tobruk.".into();
+                    self.save_solo();
                 }
                 "grid" => self.grid = !self.grid,
                 "supplies" => self.supplies = !self.supplies,
@@ -266,23 +253,22 @@ impl App {
                     }
                 }
                 "digin" => {
-                    let r = dig_in(&mut self.game, &self.selected);
-                    self.apply(r);
+                    self.issue(solo::Order::DigIn(self.selected.clone()));
                 }
                 "resupply" => {
-                    let r = resupply(&mut self.game, &self.selected);
-                    self.apply(r);
+                    self.issue(solo::Order::Resupply(self.selected.clone()));
                 }
                 "confirm-attack" => {
                     self.modal = None;
                     self.mode = "inspect";
-                    let r = attack(&mut self.game, &self.selected, &self.target, "allied");
-                    self.apply(r);
+                    self.issue(solo::Order::Attack(
+                        self.selected.clone(),
+                        self.target.clone(),
+                    ));
                 }
                 "end" => {
                     self.mode = "inspect";
-                    let r = end_stage(&mut self.game);
-                    self.apply(r);
+                    self.issue(solo::Order::End);
                 }
                 _ => {}
             }
@@ -382,14 +368,24 @@ fn focus_selector(e: &Element) -> Option<String> {
 
 #[wasm_bindgen(start)]
 pub fn start() -> Result<(), JsValue> {
-    board::mount()
+    if document()
+        .url()?
+        .split('#')
+        .next()
+        .is_some_and(|url| url.ends_with("?solo"))
+    {
+        mount_solo()
+    } else {
+        board::mount()
+    }
 }
 
-// Retained teaching implementation, deliberately not mounted on the full board.
-#[allow(dead_code)]
-fn mount_training() -> Result<(), JsValue> {
-    APP.with(|app| app.borrow_mut().render());
-    map::mount_research()?;
+fn mount_solo() -> Result<(), JsValue> {
+    APP.with(|app| {
+        let mut app = app.borrow_mut();
+        app.resume_solo();
+        app.render();
+    });
     let root = document().get_element_by_id("app").unwrap();
     let click = Closure::<dyn FnMut(MouseEvent)>::new(|event: MouseEvent| {
         let Some(target) = event.target().and_then(|t| t.dyn_into::<Element>().ok()) else {

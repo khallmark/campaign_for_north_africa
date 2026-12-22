@@ -65,7 +65,7 @@ jobs:
       - run: node --test tests/pages-bundle.test.mjs
       - run: npx playwright install --with-deps chromium
       - name: Build and exercise the production project path
-        run: npx playwright test tests/browser/pages.spec.ts --project=chromium-1280x800-dpr1
+        run: npx playwright test tests/browser/pages.spec.ts tests/browser/solo.spec.ts --project=chromium-1280x800-dpr1
       - name: Record and inspect the exact release bundle
         run: |
           printf '{"sha":"%s"}\n' "$GITHUB_SHA" > dist/deployment.json

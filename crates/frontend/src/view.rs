@@ -67,7 +67,7 @@ fn modal(app: &App) -> String {
         <div class="manual-grid"><section>{}<h3>Move with purpose</h3><p>Select a green formation, then Move. Desert costs 1 capability point (CP); ridges cost 2. Vehicles spend 8 fuel per CP. Entering an enemy’s adjacent hex ends that move.</p></section><section>{}<h3>Fight at close range</h3><p>Assault an adjacent enemy for 2 CP and 20 ammunition. Preview exact damage before committing. Dig in for 1 CP to reduce incoming damage by 10; moving or assaulting removes cover.</p></section><section>{}<h3>Mind the supply line</h3><p>Resupply for 1 CP within 2 hexes of a stocked truck or the depot. Trucks transfer up to 25 of each resource; the depot refills stores. Zero water prevents movement and assaults.</p></section><section>{}<h3>The desert takes a toll</h3><p>End stage activates the Axis, consumes 10 water and 2 vehicle fuel, then restores CP. Every third stage costs 18 water and 5 fuel instead. Zero water causes 10 strength loss.</p></section></div>
         <div class="manual-objective">{}<p><strong>Secure Tobruk within {STAGE_LIMIT} operations stages.</strong><br>Move a combat formation into its hex after defeating the garrison. Lose if time runs out or all combat formations are destroyed.</p></div>
         <p>Reinforcements lets you place named candidate identities or fictional role units. Sandbox aircraft overfly land, sea and ground control; ships stay at sea. Attack range and permitted targets depend on role. Engineers fortify adjacent ground combat units; HQ restores one CP for two CP; recovery vehicles restore twenty strength for one CP and twenty fuel. Ground support units transfer supplies like trucks.</p>
-        <p class="fine-print">Inspired by rules §§5, 6, 8, 15, 49 and 52. Three stages represent a week. Map, forces, costs, weather, and combat are simplified. Air/naval actions are demonstrations, not the full rulebook systems. Detailed logistics and the pasta rule are not implemented. Unique unit art is incomplete and placeholders are marked. Session resets on page reload.</p>{}"#,
+        <p class="fine-print">One optional reserve may enter along the eastern edge in stage one. Three stages represent a week. The map, forces, costs, weather and combat are simplified. Solo orders autosave separately from your full-board game.</p>{}"#,
             icon("move"),
             icon("attack"),
             icon("box"),
@@ -96,14 +96,14 @@ fn modal(app: &App) -> String {
                 escape(&b.short),
                 escape(&a.name),
                 escape(&b.name),
-                escape(&app.inventory.portrait(a)),
+                escape(app.inventory.portrait(a).trim_start_matches('/')),
                 a.hp,
                 if b.hp <= preview.damage {
                     "No".into()
                 } else {
                     format!("{}%", preview.retaliation)
                 },
-                escape(&app.inventory.portrait(b)),
+                escape(app.inventory.portrait(b).trim_start_matches('/')),
                 b.hp,
                 preview.damage,
                 if b.hp <= preview.damage {
@@ -188,7 +188,7 @@ pub fn page(app: &App) -> String {
         .filter(|u| u.side == "allied")
         .collect();
     let roster: String = friendlies.iter().map(|u| format!(r#"<button class="roster-unit {} {}" data-unit="{}" aria-label="Select {}" aria-pressed="{}" {}><img src="{}" alt=""/><div><strong>{}</strong><span>{}</span></div><span class="roster-dot {}"></span></button>"#,
-        if u.id==app.selected{"chosen"}else{""},if u.hp<=0{"destroyed"}else{""},u.id,escape(&u.name),u.id==app.selected,if u.hp<=0{"disabled"}else{""},escape(&app.inventory.portrait(u)),if u.short=="RASC"{"Supply column".into()}else{escape(&u.name.replace(" Brigade",""))},if u.hp<=0{"Formation lost".into()}else{format!("{}% strength <i>·</i> {} CP",u.hp,u.cp)},if u.cp==0{"spent"}else{""})).collect();
+        if u.id==app.selected{"chosen"}else{""},if u.hp<=0{"destroyed"}else{""},u.id,escape(&u.name),u.id==app.selected,if u.hp<=0{"disabled"}else{""},escape(app.inventory.portrait(u).trim_start_matches('/')),if u.short=="RASC"{"Supply column".into()}else{escape(&u.name.replace(" Brigade",""))},if u.hp<=0{"Formation lost".into()}else{format!("{}% strength <i>·</i> {} CP",u.hp,u.cp)},if u.cp==0{"spent"}else{""})).collect();
     let journal: String = app.game.log.iter().take(3).map(|e|format!(r#"<div class="journal-entry {}"><span class="journal-tick"></span><p>{}</p><time>S{}</time></div>"#,escape(&e.log_type),escape(&e.text),e.stage)).collect();
     let order_mode = if app.mode != "inspect" {
         format!(
@@ -206,12 +206,12 @@ pub fn page(app: &App) -> String {
         String::new()
     };
     format!(
-        r#"<header class="site-header"><a href="/" class="brand" aria-label="The Campaign for North Africa home"><span class="brand-mark">{compass}</span><div><span class="brand-prefix">The Campaign for</span><span class="brand-name">North Africa</span></div></a><div class="edition"><span class="edition-line"></span><span>A desert warfare simulation<small>1940 — 1943</small></span></div><nav aria-label="Game controls">{help}{catalog}{reinforcements}{reset}</nav></header>
+        r#"<header class="site-header"><a href="./" class="brand" aria-label="Full board"><span class="brand-mark">{compass}</span><div><span class="brand-prefix">← Full board</span><span class="brand-name">North Africa</span></div></a><div class="edition"><span class="edition-line"></span><span>Solo operation<small>Commonwealth vs. Axis AI</small></span></div><nav aria-label="Game controls">{help}{catalog}{reinforcements}{reset}</nav></header>
     <main><section class="operation-bar"><div class="operation-heading"><div class="scenario-meta"><span class="live-dot"></span>Sandbox scenario<span class="separator">/</span><span>Western Desert</span></div><h1>The road to Tobruk</h1></div><div class="turn-controls"><div class="weather">{sun}<div>{weather}<small>{loss}</small></div></div><div class="turn-date"><strong>{date}</strong><span>Week {week} <i>·</i> Stage {stage} of 3</span></div>{end}</div></section>
     <div class="game-layout"><section class="map-panel" aria-label="Battlefield"><div class="map-toolbar"><div class="map-title">{compass}<span>Operational map</span><span class="map-tag">Tobruk sector</span></div><div class="map-toggles"><button data-action="grid" aria-label="Toggle hex grid" aria-pressed="{grid}" class="icon-button {grid_class}" title="Hex grid">{grid_icon}</button><button data-action="supplies" aria-label="Toggle supply range" aria-pressed="{supplies}" class="icon-button {supply_class}" title="Supply range">{box_icon}</button></div></div>
     <div class="map-viewport"><div id="map-slot"></div><div class="objective-note">{flag}<div><strong>Secure Tobruk</strong><span>{remaining} stages remaining</span></div></div><div class="map-zoom"><button data-action="zoom-in" aria-label="Zoom in" {max_zoom}>{plus}</button><button data-action="zoom-reset" aria-label="Reset map zoom">{zoom}%</button><button data-action="zoom-out" aria-label="Zoom out" {min_zoom}>{minus}</button></div>{order_mode}</div>
     <div class="map-legend"><span><i class="faction-dot allied"></i>Commonwealth</span><span><i class="faction-dot axis"></i>Axis</span><span class="legend-ridge">△<span>Ridge · 2 CP</span></span><span class="map-scale-caption">Schematic map · ~8 km / hex</span></div><div class="orders-status {error}" role="status" aria-live="polite">{status_icon}<span>{message}</span></div></section><aside class="detail-panel" aria-label="Selected formation">{panel}</aside></div>
-    <section class="bottom-layout"><div class="roster-section"><div class="section-title"><h2>Order of battle <span>{count} formations</span></h2><span class="your-command"><i class="faction-dot allied"></i>Your command</span></div><div class="roster">{roster}</div></div><section class="journal"><div class="section-title"><h2>Field journal</h2><span>Latest dispatches</span></div><div class="journal-entries">{journal}</div></section></section></main><footer><span>Distance is the enemy. Supply is the lifeline.</span><span>Playable prototype <i>·</i> Simplified rules <i>·</i> Session only</span></footer>{modal}"#,
+    <section class="bottom-layout"><div class="roster-section"><div class="section-title"><h2>Order of battle <span>{count} formations</span></h2><span class="your-command"><i class="faction-dot allied"></i>Your command</span></div><div class="roster">{roster}</div></div><section class="journal"><div class="section-title"><h2>Field journal</h2><span>Latest dispatches</span></div><div class="journal-entries">{journal}</div></section></section></main><footer><span>Distance is the enemy. Supply is the lifeline.</span><span>Solo operation <i>·</i> Simplified rules <i>·</i> Browser autosave</span></footer>{modal}"#,
         compass = icon("compass"),
         help = button("help", "Field manual", "book", false, ""),
         catalog = button("catalog", "Unit catalog", "box", false, ""),
@@ -219,7 +219,7 @@ pub fn page(app: &App) -> String {
             "reinforcements",
             "Reinforcements",
             "plus",
-            app.game.outcome.is_some(),
+            !crate::solo::reserve_available(&app.game),
             ""
         ),
         reset = button("reset", "New operation", "reset", false, ""),

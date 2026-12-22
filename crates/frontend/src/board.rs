@@ -188,10 +188,12 @@ impl Board {
             }
             return None;
         }
-        if self.game.is_some() {
+        if let Some(game) = &self.game {
             let dialog = match action.as_str() {
                 "calendar" => Some("play"),
-                "end" if self.game.as_ref().unwrap().winner.is_some() => Some("play"),
+                "end" if game.finished() => Some("play"),
+                "end" if game.ready_to_score() => Some("play-victory"),
+                "victory" => Some("play-victory"),
                 "end" => Some("play-end"),
                 "concede" => Some("play-concede"),
                 "move-counter" => Some("play-move"),

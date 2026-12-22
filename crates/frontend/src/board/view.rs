@@ -148,7 +148,7 @@ pub(super) fn counters(b: &Board, viewport: Viewport) -> String {
 
 pub(super) fn dialog(b: &Board, name: &str) -> String {
     let (title, content) = match name {
-        "play" | "play-move" | "play-combat" | "play-supplies" | "play-digin" | "play-end" | "play-concede" => play::dialog(b, name),
+        "play" | "play-move" | "play-combat" | "play-supplies" | "play-digin" | "play-end" | "play-concede" | "play-victory" => play::dialog(b, name),
         "catalog" => ("Unit catalog", b.catalog.panel()),
         "reinforcements" => ("Reinforcements", b.inventory.planning_panel()),
         "calendar" => ("Campaign calendar", calendar::panel(b.turn, b.stage)),

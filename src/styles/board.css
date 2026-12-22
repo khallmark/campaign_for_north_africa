@@ -137,6 +137,9 @@
 .play-panel input[type=checkbox] { margin-right: 8px; }
 .play-panel summary { cursor: pointer; }
 .play-panel .dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.score-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 0 16px; }
+.score-grid label { margin: 8px 0; }
+.play-panel #play-error:not(:empty) { position: sticky; top: 0; padding: 10px; background: var(--paper); }
 .play-summary { color: var(--olive); font-weight: 700; }
 .play-log { padding-left: 24px; max-height: 32vh; overflow: auto; overflow-wrap: anywhere; }
 .play-log li { margin: 10px 0; }

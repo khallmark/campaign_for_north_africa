@@ -16,7 +16,14 @@ exact fuel costs debit the entered ledger and reject insufficient stock. Unknown
 supplies stay unknown. Dice use the recorded ChaCha8 stream and public setup seed.
 Both players complete their portion before the next stage can begin. Preliminary
 phases and initiative are confirmed explicitly; they are not silently executed.
-Concession ends the game. Scenario victory conditions are not automatically checked.
+Either side can concede during play. For the §64 campaign, open **Play / Save**
+to check a full turn of Axis occupation of Alexandria and Cairo, or Axis supply
+isolation from turn 35. Both players verify occupation and trace routes. The game
+checks the calendar and truck distances. After both portions of turn 111, stage 3,
+choose **Score campaign**. Enter eligible city occupants, unused replacements and
+voluntary withdrawals. The game totals half-points, applies the §64.76 ratios and
+locks the result, including draws. A positive score against zero counts as a
+smashing victory. Other scenarios still require player adjudication.
 
 Accepted orders autosave in this browser. **Play / Save** contains the order log
 and JSON backup/import; loading validates and replays the orders, including dice.

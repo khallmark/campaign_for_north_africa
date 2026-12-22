@@ -17,19 +17,50 @@ async function endPortion(page: Page) {
   await page.getByRole('button', { name: 'Confirm player portion complete', exact: true }).click();
 }
 
-async function startGame(page: Page, firstPlayer = 'axis') {
+async function startGame(page: Page, firstPlayer = 'axis', finalStage = false) {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
   await page.getByRole('button', { name: 'Map detail scale', exact: true }).click();
   await add(page, 'unit-commonwealth-2nd-bays');
   await add(page, 'unit-italian-vii-m-tank-bn');
+  if (finalStage) {
+    await page.getByRole('button', { name: 'Open campaign calendar' }).click();
+    await page.getByRole('button', { name: /Game-Turn 111:/ }).click();
+    await page.getByRole('button', { name: 'Stage 3', exact: true }).click();
+    await page.keyboard.press('Escape');
+  }
   await page.getByRole('button', { name: 'Play / Save', exact: true }).click();
   await page.getByLabel('Operation / setup reference').fill('Browser integration fixture, not a historical setup');
   await page.getByLabel('First player (adjudicated initiative)').selectOption(firstPlayer);
   await page.getByRole('button', { name: 'Start hot-seat game', exact: true }).click();
   return errors;
 }
+
+test('campaign ends by points after both final portions, including half points', async ({ page }) => {
+  const errors = await startGame(page, 'axis', true);
+  await endPortion(page);
+  await endPortion(page);
+  const play = page.getByRole('button', { name: 'Play / Save', exact: true });
+  await play.click();
+  await page.getByRole('button', { name: 'Score campaign' }).click();
+  await page.getByLabel('Tobruk', { exact: true }).selectOption('axis');
+  await page.getByLabel('Benghazi', { exact: true }).selectOption('commonwealth');
+  await page.getByLabel('Weeks absent per unit', { exact: false }).fill('3, 7');
+  await page.getByLabel('Returning units').fill('3');
+  await note(page, 'Both players checked eligibility, routes and stocks.');
+  const record = page.getByRole('button', { name: 'Record final score' });
+  await record.click();
+  await expect(page.getByRole('alert')).toContainText('withdrawal ledger');
+  await page.getByLabel('Returning units').fill('1');
+  await record.click();
+  await expect(page.locator('.calendar-chip')).toContainText('Axis decisive victory');
+  await page.reload();
+  await play.click();
+  await expect(page.locator('.play-log')).toContainText('Axis 200 VP · Commonwealth 102.5 VP');
+  await expect(page.getByRole('button', { name: 'Concede game' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
 
 // Each independent flow creates its game through the real UI. Keeping orders,
 // turn/save progression and game completion separate avoids sharing one 30s

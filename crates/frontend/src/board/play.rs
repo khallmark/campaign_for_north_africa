@@ -12,6 +12,8 @@ use cna_sim::{
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlInputElement, HtmlSelectElement, HtmlTextAreaElement};
 
+mod victory;
+
 const SAVE_KEY: &str = "cna-rulebook-session-v1";
 const LIMITS: &str = "Local, open-information hot-seat. Players adjudicate terrain, CP, reaction, combat, supply access and all rulebook phases. This is not the certified official simulation. No historical setup or ratings are invented. Do not put passwords or private save credentials in notes.";
 
@@ -75,8 +77,12 @@ fn submit(action: &str, label: &str) -> String {
 }
 
 pub(super) fn status(game: &Game) -> String {
-    if let Some(winner) = game.winner {
+    if let Some(result) = &game.result {
+        result.title.clone()
+    } else if let Some(winner) = game.winner {
         format!("{} wins by concession", side_name(winner))
+    } else if game.ready_to_score() {
+        "Campaign complete · score victory".into()
     } else if game.awaiting_stage {
         "Stage complete · resolve next-stage phases".into()
     } else {
@@ -91,7 +97,7 @@ impl Board {
 
     pub(super) fn can_order(&self, id: usize) -> bool {
         self.game.as_ref().is_some_and(|game| {
-            game.winner.is_none()
+            !game.finished()
                 && !game.awaiting_stage
                 && game
                     .pieces
@@ -238,6 +244,10 @@ impl Board {
         let order = match action {
             "play-roll" => Order::Roll {},
             "play-concede" => Order::Concede {},
+            "play-delta" | "play-cutoff" | "play-score" => Order::Campaign {
+                claim: victory::claim(action)?,
+                note: text("play-note"),
+            },
             "play-end" => Order::EndTurn {
                 note: text("play-note"),
             },
@@ -349,17 +359,20 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
                 .take(100)
                 .map(|line| format!("<li>{}</li>", escape(line)))
                 .collect();
-            let controls = if game.winner.is_some() {
+            let controls = if game.finished() {
                 "<p>Game ended. Export the record below, or use New operation to clear it.</p>"
+            } else if game.ready_to_score() {
+                ""
             } else if game.awaiting_stage {
                 r#"<div class="dialog-actions"><button data-action="end">Begin next stage</button><button data-action="concede">Concede game</button></div>"#
             } else {
                 r#"<div class="dialog-actions"><button data-action="play-roll">Roll D6</button><button data-action="end">Complete player portion</button><button data-action="concede">Concede game</button></div>"#
             };
             format!(
-                r#"<h2>{}</h2><p class="play-summary">{}</p><p>{LIMITS}</p>{controls}<details><summary>Save / replace this game</summary><p>Autosaved in this browser after each accepted order. Copy this JSON to back it up; importing replaces the current game only after validation. Saves contain both players’ open information and notes.</p><label>Session JSON<textarea id="play-save" spellcheck="false">{}</textarea></label>{}</details><h3>Order log (latest 100)</h3><ol class="play-log">{log}</ol>"#,
+                r#"<h2>{}</h2><p class="play-summary">{}</p>{}<p>{LIMITS}</p>{controls}<details><summary>Save / replace this game</summary><p>Autosaved in this browser after each accepted order. Copy this JSON to back it up; importing replaces the current game only after validation. Saves contain both players’ open information and notes.</p><label>Session JSON<textarea id="play-save" spellcheck="false">{}</textarea></label>{}</details><h3>Order log (latest 100)</h3><ol class="play-log">{log}</ol>"#,
                 escape(game.name()),
                 status(game),
+                victory::summary(game),
                 escape(&game.save()),
                 submit("play-import", "Replace with imported game")
             )
@@ -372,6 +385,8 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
                 submit("play-start", "Start hot-seat game")
             )
         }
+    } else if name == "play-victory" {
+        victory::panel(b.game.as_ref().unwrap())
     } else if name == "play-end" {
         if b.game.as_ref().unwrap().awaiting_stage {
             format!("<h2>Begin next operations stage</h2><p>Both player portions are complete. Resolve all applicable phases in the rulebook, including weekly initiative/convoys when the week changes and stage initiative declaration/weather. This button does not execute them.</p>{}{}{}", first_field(), note_field(), submit("play-stage", "Begin next stage"))

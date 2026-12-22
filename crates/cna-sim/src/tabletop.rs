@@ -10,6 +10,8 @@ use cna_map::{geometry, hex::HexId};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, num::NonZeroU32};
 
+pub mod campaign;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Piece {
@@ -66,6 +68,10 @@ pub enum Order {
         first: Side,
         note: String,
     },
+    Campaign {
+        claim: campaign::Claim,
+        note: String,
+    },
     Concede {},
 }
 
@@ -86,6 +92,7 @@ pub struct Game {
     first: Side,
     pub awaiting_stage: bool,
     pub winner: Option<Side>,
+    pub result: Option<campaign::ResultSummary>,
     pub log: Vec<String>,
     rng: RngState,
 }
@@ -142,6 +149,7 @@ impl Game {
             first: setup.first,
             awaiting_stage: false,
             winner: None,
+            result: None,
             log: vec![format!(
                 "{} — rulebook hot-seat; player deployment, no automatic scenario certification.",
                 setup.name
@@ -197,10 +205,15 @@ impl Game {
     }
 
     fn execute(&mut self, order: &Order) -> Result<String, &'static str> {
-        if self.winner.is_some() {
-            return Err("This game has ended by concession.");
+        if self.finished() {
+            return Err("This game has ended.");
         }
-        if self.awaiting_stage && !matches!(order, Order::BeginStage { .. } | Order::Concede {}) {
+        if self.awaiting_stage
+            && !matches!(
+                order,
+                Order::BeginStage { .. } | Order::Campaign { .. } | Order::Concede {}
+            )
+        {
             return Err(
                 "Resolve initiative, weather and the other rulebook phases before the next stage.",
             );
@@ -304,11 +317,22 @@ impl Game {
                 self.calendar = self
                     .calendar
                     .next_operations_stage()
-                    .ok_or("The campaign calendar has ended; record the result by concession.")?;
+                    .ok_or("The campaign calendar has ended. Score the campaign.")?;
                 self.first = *first;
                 self.active = *first;
                 self.awaiting_stage = false;
                 Ok(format!("Next stage begins, {} first. Player-adjudicated initiative and preliminary phases: {reason}", side_name(*first)))
+            }
+            Order::Campaign {
+                claim,
+                note: reason,
+            } => {
+                note(reason)?;
+                let result = self.resolve(claim)?;
+                let message = format!("{} · {} {reason}", result.title, result.detail);
+                self.winner = result.winner;
+                self.result = Some(result);
+                Ok(message)
             }
             Order::Concede {} => {
                 self.winner = Some(other(self.active));

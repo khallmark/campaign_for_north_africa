@@ -181,6 +181,10 @@ impl Board {
             self.open("play");
             return None;
         }
+        if action == "route-step" {
+            play::orders::step(self, element);
+            return None;
+        }
         if action.starts_with("play-") {
             self.play_action(&action);
             if matches!(action.as_str(), "play-graziani" | "play-italy") && self.modal.is_none() {
@@ -190,7 +194,7 @@ impl Board {
                     .and_then(|c| c.hex)
                     .map(geometry::center);
             }
-            if action == "play-move" && self.modal.is_none() {
+            if matches!(action.as_str(), "play-move" | "play-march") && self.modal.is_none() {
                 return self.selected().and_then(|c| c.hex).map(geometry::center);
             }
             return None;
@@ -203,6 +207,8 @@ impl Board {
                 "victory" => Some("play-victory"),
                 "end" => Some("play-end"),
                 "concede" => Some("play-concede"),
+                "march" => Some("play-march"),
+                "barrage" => Some("play-barrage"),
                 "move-counter" => Some("play-move"),
                 "attack" => Some("play-combat"),
                 "resupply" => Some("play-supplies"),
@@ -212,7 +218,7 @@ impl Board {
             if let Some(dialog) = dialog {
                 if matches!(
                     action.as_str(),
-                    "move-counter" | "attack" | "resupply" | "digin"
+                    "move-counter" | "attack" | "resupply" | "digin" | "march" | "barrage"
                 ) && !self.selected.is_some_and(|id| self.can_order(id))
                 {
                     self.message =
@@ -590,6 +596,11 @@ pub fn mount() -> Result<(), JsValue> {
         }
         BOARD.with(|b| {
             let b = b.borrow();
+            if event.type_() == "input"
+                && (target.id().starts_with("route-") || target.id().starts_with("salvo-"))
+            {
+                play::orders::preview(&b);
+            }
             if target.has_attribute("data-inventory-filter") && event.type_() == "input" {
                 b.inventory_results(0);
             }

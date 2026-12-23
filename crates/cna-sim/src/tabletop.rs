@@ -13,9 +13,11 @@ use cna_map::{geometry, hex::HexId};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, num::NonZeroU32};
 
+pub mod barrage;
 pub mod campaign;
 pub mod dumps;
 pub mod italy;
+pub mod march;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -71,6 +73,15 @@ impl MovementFuel {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Order {
+    March {
+        route: march::Route,
+        note: String,
+    },
+    Barrage {
+        salvo: barrage::Salvo,
+        note: String,
+    },
+    EndCombat {},
     Move {
         id: usize,
         to: HexId,
@@ -132,6 +143,9 @@ pub struct Game {
     pub initiative: Option<Side>,
     pub weather: Option<Weather>,
     pub dumps: Vec<dumps::Dump>,
+    pub march: march::State,
+    pub barrage: barrage::State,
+    pub in_combat: bool,
     first: Side,
     pub awaiting_stage: bool,
     pub winner: Option<Side>,
@@ -205,6 +219,9 @@ impl Game {
             initiative: setup.scenario.map(|_| Side::Axis),
             weather: None,
             dumps: Vec::new(),
+            march: march::State::default(),
+            barrage: barrage::State::default(),
+            in_combat: false,
             first: setup.first,
             awaiting_stage: false,
             winner: None,
@@ -346,6 +363,33 @@ impl Game {
             );
         }
         match order {
+            Order::March { .. } | Order::Move { .. } if self.in_combat => {
+                Err("End the combat segment before moving again.")
+            }
+            Order::March {
+                route,
+                note: reason,
+            } => {
+                note(reason)?;
+                Ok(format!("{} {reason}", self.march(route)?))
+            }
+            Order::Barrage {
+                salvo,
+                note: reason,
+            } => {
+                note(reason)?;
+                let result = self.resolve_barrage(salvo)?;
+                self.in_combat = true;
+                Ok(format!("{result} {reason}"))
+            }
+            Order::EndCombat {} => {
+                if !self.in_combat {
+                    return Err("No open combat segment.");
+                }
+                self.barrage.end_segment();
+                self.in_combat = false;
+                Ok("Combat segment ended. Artillery pins cleared.".into())
+            }
             Order::Move {
                 id,
                 to,
@@ -464,6 +508,9 @@ impl Game {
             }
             Order::EndTurn { note: reason } => {
                 note(reason)?;
+                self.barrage.end_segment();
+                self.in_combat = false;
+                self.march.end_portion();
                 if self.active == self.first {
                     self.active = other(self.active);
                 } else {

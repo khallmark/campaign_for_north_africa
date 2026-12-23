@@ -25,7 +25,7 @@ pub(super) fn panel(options: &str) -> String {
     )
 }
 
-fn terms(id: &str) -> Result<Vec<(u16, u16)>, &'static str> {
+pub(super) fn terms(id: &str) -> Result<Vec<(u16, u16)>, &'static str> {
     let error = "Use whole rating × TOE pairs, such as 9×3 + 18×3.";
     input(id)
         .split('+')

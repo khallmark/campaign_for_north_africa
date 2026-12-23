@@ -47,6 +47,21 @@ impl Weather {
         !self.storm_sections().contains(&section)
     }
 
+    /// §§29.44, 29.56: the only half-point step is a motorized road.
+    pub(crate) fn march_halves(&self, section: MapSection, base: u32) -> Result<u32, &'static str> {
+        if !self.storm_sections().contains(&section) {
+            return Ok(base);
+        }
+        if section == MapSection::E {
+            return Err("Use Move to adjudicate Nile Delta storm exceptions (§29.41, §29.58).");
+        }
+        Ok(match self.condition {
+            Condition::Sandstorm => base * 2,
+            Condition::Rainstorm => base.max(2),
+            _ => unreachable!("only storms have a location"),
+        })
+    }
+
     pub fn delta_exception(&self, section: MapSection) -> bool {
         section == MapSection::E
             && self.condition == Condition::Sandstorm
@@ -123,6 +138,22 @@ mod tests {
             assert_eq!(classify(turn, 53), Rainstorm);
             assert_eq!(classify(turn, 66), Rainstorm);
         }
+    }
+
+    #[test]
+    fn storms_adjust_marches_only_in_affected_sections() {
+        let mut weather = Weather {
+            roll: 55,
+            condition: Sandstorm,
+            location: Some(3),
+        };
+        assert_eq!(weather.march_halves(MapSection::C, 4), Ok(4));
+        assert_eq!(weather.march_halves(MapSection::D, 4), Ok(8));
+        assert!(weather.march_halves(MapSection::E, 4).is_err());
+        weather.condition = Rainstorm;
+        assert_eq!(weather.march_halves(MapSection::D, 1), Ok(2));
+        assert_eq!(weather.march_halves(MapSection::D, 4), Ok(4));
+        assert_eq!(weather.march_halves(MapSection::C, 1), Ok(1));
     }
 
     #[test]

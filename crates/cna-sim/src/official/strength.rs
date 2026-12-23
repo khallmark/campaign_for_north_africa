@@ -30,7 +30,19 @@ fn raw(terms: &[(u16, u16)]) -> Result<u64, &'static str> {
         .sum())
 }
 
+fn actual(n: u64) -> u64 {
+    (n + 5) / 10
+}
+
 impl Allocation {
+    pub(crate) fn barrage_points(&self) -> Result<(u64, u64), &'static str> {
+        if self.fire != Fire::Barrage || !self.defense.is_empty() {
+            return Err("Use a barrage allocation with no defense terms.");
+        }
+        let total = raw(&self.attack)?;
+        Ok((total, actual(total)))
+    }
+
     pub fn summary(&self) -> Result<String, &'static str> {
         let a = raw(&self.attack)?;
         let label = match self.fire {
@@ -40,7 +52,6 @@ impl Allocation {
             Fire::Probe => "Probe",
             Fire::Flak => "AA/Flak",
         };
-        let actual = |n: u64| (n + 5) / 10;
         if matches!(self.fire, Fire::CloseAssault | Fire::Probe) {
             let d = raw(&self.defense)?;
             let (x, y) = if a < 10 && d < 10 {

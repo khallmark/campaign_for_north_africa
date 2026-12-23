@@ -15,6 +15,7 @@ use web_sys::{HtmlInputElement, HtmlSelectElement, HtmlTextAreaElement};
 
 mod combat;
 mod deployment;
+pub(super) mod orders;
 pub(super) use combat::preview;
 mod victory;
 
@@ -326,6 +327,15 @@ impl Board {
             return self.install_game(Game::load(&text("play-save"))?);
         }
         let order = match action {
+            "play-march" => Order::March {
+                route: orders::route(self)?,
+                note: "Confirmed terrain and segment conditions.".into(),
+            },
+            "play-barrage" => Order::Barrage {
+                salvo: orders::salvo(self)?,
+                note: "Single salvo resolved.".into(),
+            },
+            "play-end-combat" => Order::EndCombat {},
             "play-roll" => Order::Roll {},
             "play-concede" => Order::Concede {},
             "play-delta" | "play-cutoff" | "play-score" | "play-objectives" => Order::Campaign {
@@ -408,7 +418,23 @@ fn identity_side(side: &str) -> Result<Side, &'static str> {
     }
 }
 
-pub(super) fn detail(piece: &Piece) -> String {
+pub(super) fn detail(game: &Game, piece: &Piece) -> String {
+    let mut effects = String::new();
+    if let Some(toe) = game.barrage.remaining(piece.id) {
+        effects.push_str(&format!(" · {toe} TOE left"));
+    }
+    if game.barrage.pinned(piece.id) {
+        effects.push_str(" · Pinned");
+    }
+    let spent = game.march.spent(piece.id);
+    if spent.numerator != 0 {
+        effects.push_str(&format!(" · {} CP marched", quantity(spent)));
+    }
+    let segment = if game.in_combat && !game.finished() {
+        r#"<button data-action="play-end-combat">End combat segment</button>"#
+    } else {
+        ""
+    };
     let supplies = piece
         .supplies
         .map(|s| {
@@ -422,7 +448,7 @@ pub(super) fn detail(piece: &Piece) -> String {
         })
         .unwrap_or("Supplies not recorded — tracked off-board until entered".into());
     format!(
-        "<p class=\"play-summary\">{} · {}{}</p><p>{supplies}</p>",
+        "<p class=\"play-summary\">{} · {}{}{effects}</p>{segment}<p>{supplies}</p>",
         side_name(piece.side),
         if piece.eliminated {
             "Eliminated"
@@ -473,6 +499,8 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
                 ""
             } else if game.awaiting_stage {
                 r#"<div class="dialog-actions"><button data-action="end">Begin next stage</button><button data-action="concede">Concede game</button></div>"#
+            } else if game.in_combat {
+                r#"<div class="dialog-actions"><button data-action="play-end-combat">End combat segment</button><button data-action="play-roll">Roll D6</button><button data-action="end">Complete player portion</button><button data-action="concede">Concede game</button></div>"#
             } else {
                 r#"<div class="dialog-actions"><button data-action="play-roll">Roll D6</button><button data-action="end">Complete player portion</button><button data-action="concede">Concede game</button></div>"#
             };
@@ -508,6 +536,8 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
                 field("play-seed", "Dice seed", "2026")
             )
         }
+    } else if name == "play-march" || name == "play-barrage" {
+        orders::panel(b, name)
     } else if name == "play-victory" {
         victory::panel(b.game.as_ref().unwrap())
     } else if name == "play-end" {

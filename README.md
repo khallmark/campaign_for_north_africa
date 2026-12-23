@@ -18,9 +18,18 @@ then open **Play / Save**. Name the operation and choose the first player after
 adjudicating setup and initiative from the rulebook. This is local, open-information
 play for two people sharing a browser, not an AI opponent or certified simulation.
 
-Select an active-side counter to record a move, combat result, supply ledger or
-construction. Players resolve terrain, CP, reactions, combat, partial losses and
-other rule-specific effects themselves. Whole-counter eliminations leave the map;
+Select an active counter and choose **Plot route** for a march within one map
+section on clear ground, connected roads or connected tracks over clear ground.
+Confirm terrain, crossings, zones of control, reactions and breakdowns. The game
+checks consecutive steps and enemy occupancy, applies regional storm costs,
+tracks march CP and charges motorized fuel in detailed logistics. Use **Move**
+for mixed terrain, section seams, storms on map E and other special cases.
+
+Choose **Barrage** for one adjacent artillery attack. Confirm eligibility,
+ammunition, simultaneous fire, strength and terrain shifts. The game rolls
+the §12.6 table, applies TOE losses, pins and eliminations, and reports truck
+losses for manual assignment. **End combat segment** clears pins and allows
+movement again. Use **Combat result** for other attacks. Whole-counter eliminations leave the map;
 exact fuel costs debit the entered ledger and reject insufficient stock. Unknown
 supplies stay unknown. Dice use the recorded ChaCha8 stream and public setup seed.
 Both players complete their portion before the next stage can begin. Preliminary

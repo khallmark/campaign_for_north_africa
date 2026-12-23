@@ -38,6 +38,36 @@ async function startGame(page: Page, firstPlayer = 'axis', finalStage = false) {
   return errors;
 }
 
+test('a plotted march and barrage replay through the combat segment', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('[data-action=play]').click();
+  await page.locator('[data-action=play-graziani]').click();
+  const detail = page.locator('#board-detail');
+  const attacker = page.locator('#board-roster [data-counter="39"]');
+  const target = page.locator('#board-roster [data-counter="172"]');
+  await attacker.click();
+  await detail.getByText('Plot route').click();
+  await page.locator('#route-cpa').fill('8');
+  await page.locator('[data-action=route-step][data-hex=C4021]').click();
+  await expect(page.locator('#order-preview')).toHaveText('1 hex · 2 CP');
+  await expect(page.locator('[data-action=route-step][data-hex=C3922]')).toBeDisabled();
+  await page.locator('[data-action=play-march]').click();
+  await expect(detail).toContainText('C4021');
+  await detail.getByText('Barrage', { exact: true }).click();
+  await page.locator('#salvo-toe').fill('4');
+  await page.locator('#salvo-attack').fill('18x10');
+  await page.locator('[data-action=play-barrage]').click();
+  await expect(page.locator('#board-message')).toContainText('Roll 13. Lost 0 TOE; 4 remaining. Pinned.');
+  await page.reload();
+  await attacker.click();
+  await expect(detail).toContainText('2 CP marched');
+  await target.click();
+  await expect(detail).toContainText('4 TOE left · Pinned');
+  await detail.getByText('End combat segment').click();
+  await expect(detail).not.toContainText('Pinned');
+  await expect(detail).toContainText('4 TOE left');
+});
+
 test('a Bardia departure spends shared fuel without a unit ledger', async ({ page }) => {
   await page.goto('/');
   const play = page.getByRole('button', { name: 'Play / Save', exact: true });

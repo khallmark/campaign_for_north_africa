@@ -119,11 +119,11 @@ pub(super) fn detail(b: &Board) -> String {
     let identity = b.inventory.find(&c.identity).unwrap();
     if let Some(piece) = b.play_piece(c.id) {
         let controls = if b.can_order(c.id) {
-            r#"<div class="play-unit-actions"><button data-action="move-counter">Move</button><button data-action="attack">Combat result</button><button data-action="resupply">Supply ledger</button><button data-action="digin">Construction</button></div>"#
+            r#"<div class="play-unit-actions"><button class="primary" data-action="march">Plot route</button><button class="primary" data-action="barrage">Barrage</button><button data-action="move-counter">Move</button><button data-action="attack">Combat result</button><button data-action="resupply">Supply ledger</button><button data-action="digin">Construction</button></div>"#
         } else {
             "<p>Only the active player’s surviving counters can receive orders.</p>"
         };
-        return format!("<div class=\"board-unit-art\">{}</div><h2>{}</h2><p>{}</p>{}{controls}<p class=\"panel-footnote\">Player-adjudicated state; partial losses and rule-specific effects remain in the order log / rulebook records.</p>", portrait(b, c), escape(&identity.name), piece.hex, play::detail(piece));
+        return format!("<div class=\"board-unit-art\">{}</div><h2>{}</h2><p>{}</p>{}{controls}<p class=\"panel-footnote\">Use Move or Combat result for orders you resolve by hand.</p>", portrait(b, c), escape(&identity.name), piece.hex, play::detail(b.game.as_ref().unwrap(), piece));
     }
     format!(
         r#"<div class="board-unit-art">{}</div><h2>{}</h2><p class="unit-nationality">{} · User-placed</p><dl class="unit-facts"><div><dt>Position</dt><dd>{}</dd></div><div><dt>Identity</dt><dd>{}</dd></div><div><dt>Artwork</dt><dd>{}</dd></div></dl><p class="panel-footnote">VASSAL-derived section ID, not a certified printed alias. No historical strength, supplies or movement allowance assigned.</p><div class="unit-local-controls">{}</div>"#,
@@ -192,7 +192,7 @@ pub(super) fn counters(b: &Board, viewport: Viewport) -> String {
 
 pub(super) fn dialog(b: &Board, name: &str) -> String {
     let (title, content) = match name {
-        "play" | "play-move" | "play-combat" | "play-supplies" | "play-digin" | "play-end" | "play-concede" | "play-victory" => play::dialog(b, name),
+        "play" | "play-march" | "play-barrage" | "play-move" | "play-combat" | "play-supplies" | "play-digin" | "play-end" | "play-concede" | "play-victory" => play::dialog(b, name),
         "catalog" => ("Unit catalog", b.catalog.panel()),
         "reinforcements" => ("Reinforcements", b.inventory.planning_panel()),
         "calendar" => ("Campaign calendar", calendar::panel(b.turn, b.stage)),

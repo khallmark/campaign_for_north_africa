@@ -3,7 +3,9 @@
 `official::fuel` computes movement consumption and tank capacity, debits exact
 fuel quantities without overdrawing, and applies fuel evaporation/spillage.
 These are operations for a trusted rules kernel, **not movement commands or a
-complete implementation of section 49**. Nothing is wired into the browser yet.
+complete implementation of section 49**. In detailed logistics, hot-seat moves
+can debit a counter's ledger using player-confirmed segment CP, TOE and rate.
+Replay recomputes that debit. Route legality and stock access remain manual.
 
 ## ADJ-FUEL-BASIS: approved by Kevin, 2026-10-25
 
@@ -14,7 +16,7 @@ each started five-CP group costs the full per-TOE rate. At one TOE and rate 4,
 
 Approval: Kevin answered “yes” to the recommendation in
 [the simulation thread](https://ampcode.com/threads/T-01a16d7a-91e9-710b-918d-62d24e845c3f).
-This approves fuel-consumption precedence only; ADJ-SHIP remains pending.
+The separate ADJ-SHIP ruling is recorded in `data/rules/adjudications.json`.
 
 Both conflicting readings exist in the **original** sources, not just VASSAL:
 

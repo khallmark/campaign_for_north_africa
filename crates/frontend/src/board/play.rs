@@ -5,9 +5,10 @@ use crate::{document, view::escape};
 use cna_sim::{
     contract::route::Points,
     official::state::{
-        AmmunitionPoints, Calendar, FuelPoints, Mode, Side, StoresPoints, Supplies, WaterPoints,
+        AmmunitionPoints, Calendar, FuelPoints, Mode, Side, StoresPoints, Supplies, ToePoints,
+        WaterPoints,
     },
-    tabletop::{italy::Scenario, side_name, Game, Order, Piece, Setup},
+    tabletop::{italy::Scenario, side_name, Game, MovementFuel, Order, Piece, Setup},
 };
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlInputElement, HtmlSelectElement, HtmlTextAreaElement};
@@ -78,6 +79,36 @@ fn field(id: &str, label: &str, value: &str) -> String {
         escape(value)
     )
 }
+fn movement() -> Result<Option<MovementFuel>, &'static str> {
+    if document().get_element_by_id("drive-cp").is_none() {
+        return Ok(None);
+    }
+    let terms = ["drive-cp", "drive-toe", "drive-rate"].map(input);
+    if terms.iter().all(|v| v.trim().is_empty()) {
+        return Ok(None);
+    }
+    if terms.iter().any(|v| v.trim().is_empty()) {
+        return Err("Enter CP, TOE and rate together.");
+    }
+    Ok(Some(MovementFuel {
+        cp: points(&terms[0])?,
+        toe: ToePoints(points(&terms[1])?),
+        rate: FuelPoints(points(&terms[2])?),
+    }))
+}
+
+pub(super) fn preview_fuel() {
+    let label = match movement().and_then(|m| m.map(MovementFuel::cost).transpose()) {
+        Ok(Some(cost)) => format!("Fuel required: {}", quantity(cost.0)),
+        Ok(None) => String::new(),
+        Err(e) => e.into(),
+    };
+    document()
+        .get_element_by_id("drive-preview")
+        .unwrap()
+        .set_text_content(Some(&label));
+}
+
 fn first_field() -> &'static str {
     r#"<label>First player (adjudicated initiative)<select id="play-first"><option value="axis">Axis</option><option value="commonwealth">Commonwealth</option></select></label>"#
 }
@@ -321,6 +352,7 @@ impl Board {
                             .trim()
                             .parse()
                             .map_err(|_| "Use a section hex, such as C4020.")?,
+                        movement: movement()?,
                         fuel: if input("play-fuel-cost").trim().is_empty() {
                             None
                         } else {
@@ -475,9 +507,37 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
     } else {
         let piece = b.selected.and_then(|id| b.play_piece(id)).unwrap();
         let fields = match name {
-            "play-move" => format!("<h2>Move counter {}</h2><p>Adjudicate the entire route, terrain, CP, reactions and breakdowns first. Geometry membership does not establish legality. Enter the resulting destination. Blank fuel cost means fuel is tracked off-board; a specified cost requires a supply ledger.</p>{}{}", piece.id, field("play-destination", "Destination hex", &piece.hex.to_string()), field("play-fuel-cost", "Adjudicated fuel cost (optional)", "")),
+            "play-move" => {
+                let calculation = if b.game.as_ref().unwrap().detailed_logistics() {
+                    format!(
+                        r#"<h3>Motorized movement · §49.13</h3><p>Enter one complete segment. Each started group of five CP costs the full rate per TOE. Use these fields or a manual cost, never both.</p><div class="score-grid">{}{}{}</div><output id="drive-preview" class="play-summary"></output>"#,
+                        field("drive-cp", "Movement CP", ""),
+                        field("drive-toe", "Moving TOE", ""),
+                        field("drive-rate", "Fuel rate per TOE", "")
+                    )
+                } else {
+                    String::new()
+                };
+                format!("<h2>Move counter {}</h2><p>Resolve route legality, terrain, reactions and breakdowns first. Record accessible fuel in the supply ledger before spending it. Leave all fuel fields blank for off-board tracking.</p><div class=\"combat-grid\">{}{}</div>{calculation}", piece.id, field("play-destination", "Destination hex", &piece.hex.to_string()), field("play-fuel-cost", "Adjudicated fuel cost (optional)", ""))
+            }
             "play-combat" => {
-                let options: String = b.game.as_ref().unwrap().pieces.iter().filter(|p| p.side != piece.side && !p.eliminated).map(|p| format!("<option value=\"{}\">{} · {} · counter {}</option>", p.id, escape(&b.inventory.find(&p.identity).unwrap().name), p.hex, p.id)).collect();
+                let options: String = b
+                    .game
+                    .as_ref()
+                    .unwrap()
+                    .pieces
+                    .iter()
+                    .filter(|p| p.side != piece.side && !p.eliminated)
+                    .map(|p| {
+                        format!(
+                            "<option value=\"{}\">{} · {} · counter {}</option>",
+                            p.id,
+                            escape(&b.inventory.find(&p.identity).unwrap().name),
+                            p.hex,
+                            p.id
+                        )
+                    })
+                    .collect();
                 combat::panel(&options)
             }
             "play-supplies" => {
@@ -485,11 +545,20 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
                 format!("<h2>Record supply ledger</h2><p>Enter the new absolute balances after resolving access, transfers and expenditure. This is an adjudicated ledger, not free resupply. Fractions such as 3/2 are exact.</p>{}{}{}{}", field("play-fuel", "Fuel points", &s.map(|v| quantity(v.fuel.0)).unwrap_or_default()), field("play-ammo", "Ammunition points", &s.map(|v| quantity(v.ammunition.0)).unwrap_or_default()), field("play-stores", "Stores points", &s.map(|v| quantity(v.stores.0)).unwrap_or_default()), field("play-water", "Water points", &s.map(|v| quantity(v.water.0)).unwrap_or_default()))
             }
             _ => {
-                let exception = if b.game.as_ref().unwrap().weather.as_ref().is_some_and(|w| w.delta_exception(piece.hex.section())) {
+                let exception = if b
+                    .game
+                    .as_ref()
+                    .unwrap()
+                    .weather
+                    .as_ref()
+                    .is_some_and(|w| w.delta_exception(piece.hex.section()))
+                {
                     r#"<label><input type="checkbox" id="play-nile">Both players confirm this hex is in the Nile Delta (§29.41)</label>"#
-                } else { "" };
+                } else {
+                    ""
+                };
                 format!("<h2>Record construction</h2><p>Confirm the rulebook requirements, expenditure and completion. This marker does not automatically grant fortification or combat benefits.</p>{exception}")
-            },
+            }
         };
         format!("{fields}{}{}", note_field(), submit(name, "Record order"))
     };

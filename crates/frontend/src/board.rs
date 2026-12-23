@@ -585,6 +585,8 @@ pub fn mount() -> Result<(), JsValue> {
         };
         if target.id().starts_with("strength-") {
             play::preview();
+        } else if target.id().starts_with("drive-") {
+            play::preview_fuel();
         }
         BOARD.with(|b| {
             let b = b.borrow();

@@ -5,7 +5,7 @@ use crate::official::{
     fuel,
     initiative::InitiativeRatings,
     rng::RecordedRng,
-    state::{Calendar, FuelPoints, Mode, RngState, Side, Supplies},
+    state::{Calendar, FuelPoints, Mode, RngState, Side, Supplies, ToePoints},
     strength::Allocation,
     weather::{self, Weather},
 };
@@ -42,6 +42,29 @@ pub struct Setup {
     pub seed: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MovementFuel {
+    pub cp: crate::contract::route::Points,
+    pub toe: ToePoints,
+    pub rate: FuelPoints,
+}
+
+impl MovementFuel {
+    pub fn cost(self) -> Result<FuelPoints, &'static str> {
+        if self.cp.numerator == 0 || self.toe.0.numerator == 0 || self.rate.0.numerator == 0 {
+            return Err("Enter positive CP, TOE and fuel rate for motorized movement.");
+        }
+        fuel::consumption(
+            self.toe,
+            self.rate,
+            fuel::FuelAction::Movement { cp: self.cp },
+            fuel::FuelBasis::StartedFiveCpGroups,
+        )
+        .map_err(|_| "Movement fuel exceeds ledger precision.")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Order {
@@ -49,6 +72,8 @@ pub enum Order {
         id: usize,
         to: HexId,
         fuel: Option<FuelPoints>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        movement: Option<MovementFuel>,
         note: String,
     },
     Combat {
@@ -246,6 +271,13 @@ impl Game {
         self.save.setup.mode
     }
 
+    pub fn detailed_logistics(&self) -> bool {
+        matches!(
+            self.mode(),
+            Some(Mode::Detailed | Mode::DetailedLogisticsAbstractAir58)
+        )
+    }
+
     /// Validate on a working copy: a rejected order changes neither state nor dice.
     pub fn apply(&mut self, order: Order) -> Result<(), &'static str> {
         if self.save.orders.len() >= 10000 {
@@ -299,9 +331,20 @@ impl Game {
                 id,
                 to,
                 fuel: cost,
+                movement,
                 note: reason,
             } => {
                 note(reason)?;
+                let cost = match movement {
+                    Some(_) if !self.detailed_logistics() => {
+                        return Err("§49 requires detailed logistics.")
+                    }
+                    Some(_) if cost.is_some() => {
+                        return Err("Use either §49 or a manual fuel cost, not both.")
+                    }
+                    Some(terms) => Some(terms.cost()?),
+                    None => *cost,
+                };
                 if !geometry::contains_hex(*to) {
                     return Err("Destination is outside mapped section geometry.");
                 }
@@ -314,14 +357,20 @@ impl Game {
                         .supplies
                         .as_mut()
                         .ok_or("Record starting supplies before debiting fuel.")?;
-                    fuel::draw(&mut supplies.fuel, *cost)
+                    fuel::draw(&mut supplies.fuel, cost)
                         .map_err(|_| "Insufficient fuel for this adjudicated move.")?;
                 }
                 let from = piece.hex;
                 piece.hex = *to;
                 piece.dug_in = false;
+                let debit = match (movement, cost) {
+                    (Some(_), Some(FuelPoints(p))) => {
+                        format!("§49.13: debited {}/{} fuel. ", p.numerator, p.denominator)
+                    }
+                    _ => String::new(),
+                };
                 Ok(format!(
-                    "Counter {id}: {from} → {to}. Player-adjudicated route/cost: {reason}"
+                    "Counter {id}: {from} → {to}. {debit}Player-adjudicated route: {reason}"
                 ))
             }
             Order::Combat {

@@ -7,6 +7,50 @@ fn game() -> Game {
     starting(1, 3)
 }
 
+#[test]
+fn movement_charges_started_groups_once_and_rechecks_the_saved_mode() {
+    use cna_sim::{
+        official::state::{Mode, ToePoints},
+        tabletop::MovementFuel,
+    };
+    let mut pieces = game().pieces;
+    pieces[0].supplies = Some(Supplies {
+        fuel: FuelPoints::whole(13),
+        ..Default::default()
+    });
+    let mut g = Game::new(Setup {
+        name: "Fuel".into(),
+        mode: Some(Mode::DetailedLogisticsAbstractAir58),
+        scenario: None,
+        calendar: Calendar::new(1, 1).unwrap(),
+        first: Side::Axis,
+        seed: 1,
+        pieces,
+    })
+    .unwrap();
+    let order = |fuel| Order::Move {
+        id: 1,
+        to: "C4021".parse().unwrap(),
+        fuel,
+        movement: Some(MovementFuel {
+            cp: ToePoints::new(11, 2).unwrap().0,
+            toe: ToePoints::new(3, 2).unwrap(),
+            rate: FuelPoints::whole(4),
+        }),
+        note: "Motorized column".into(),
+    };
+    assert!(g.apply(order(Some(FuelPoints::whole(1)))).is_err());
+    g.apply(order(None)).unwrap();
+    assert_eq!(g.pieces[0].supplies.unwrap().fuel, FuelPoints::whole(1));
+    assert_eq!(Game::load(&g.save()).unwrap(), g);
+    let mut save: serde_json::Value = serde_json::from_str(&g.save()).unwrap();
+    save["setup"]["mode"] = serde_json::to_value(Mode::Abstract32).unwrap();
+    assert_eq!(
+        Game::load(&save.to_string()).unwrap_err(),
+        "§49 requires detailed logistics."
+    );
+}
+
 fn starting(turn: u16, stage: u8) -> Game {
     Game::new(Setup {
         name: "Integration fixture — no historical deployment claim".into(),
@@ -258,6 +302,7 @@ fn hotseat_round_trip_keeps_orders_exact_stock_dice_and_finished_result() {
         id: 1,
         to: "C4021".parse().unwrap(),
         fuel: Some(FuelPoints::new(2, 3).unwrap()),
+        movement: None,
         note: "Player-adjudicated movement".into(),
     })
     .unwrap();
@@ -331,18 +376,21 @@ fn invalid_orders_and_saves_cannot_change_position_or_skip_both_players() {
             id: 2,
             to: "C3921".parse().unwrap(),
             fuel: None,
+            movement: None,
             note: "Wrong side".into(),
         },
         Order::Move {
             id: 1,
             to: "C4021".parse().unwrap(),
             fuel: Some(FuelPoints::whole(1)),
+            movement: None,
             note: "Unknown stock".into(),
         },
         Order::Move {
             id: 1,
             to: "C9999".parse().unwrap(),
             fuel: None,
+            movement: None,
             note: "Outside geometry".into(),
         },
         Order::DigIn {
@@ -382,6 +430,7 @@ fn invalid_orders_and_saves_cannot_change_position_or_skip_both_players() {
             id: 1,
             to: "C4021".parse().unwrap(),
             fuel: Some(FuelPoints::new(5, 2).unwrap()),
+            movement: None,
             note: "Insufficient stock".into()
         })
         .is_err());

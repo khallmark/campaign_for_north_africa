@@ -38,6 +38,37 @@ async function startGame(page: Page, firstPlayer = 'axis', finalStage = false) {
   return errors;
 }
 
+test('Italian Campaign applies the previewed segment cost once across reload', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play / Save', exact: true }).click();
+  await page.getByRole('button', { name: /The Italian Campaign/ }).click();
+  await expect(page.locator('.calendar-chip')).toContainText('1 of 20');
+  const unit = page.locator('#board-roster [data-counter="1"]');
+  await unit.click();
+  await page.getByRole('button', { name: 'Supply ledger', exact: true }).click();
+  for (const label of ['Fuel', 'Ammunition', 'Stores', 'Water']) {
+    await page.getByLabel(`${label} points`, { exact: true }).fill(label === 'Fuel' ? '13' : '0');
+  }
+  await note(page, 'Accessible stock');
+  const record = page.getByRole('button', { name: 'Record order', exact: true });
+  await record.click();
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await page.getByLabel('Destination hex').fill('A4131');
+  await page.getByLabel('Movement CP').fill('5');
+  await page.getByLabel('Moving TOE').fill('3/2');
+  await page.getByLabel('Fuel rate per TOE').fill('4');
+  await expect(page.locator('#drive-preview')).toHaveText('Fuel required: 6');
+  await page.getByLabel('Movement CP').fill('11/2');
+  await expect(page.locator('#drive-preview')).toHaveText('Fuel required: 12');
+  await note(page, 'One segment');
+  await record.click();
+  await expect(page.locator('#board-detail')).toContainText('Fuel 1 ·');
+  await page.reload();
+  await unit.click();
+  await expect(page.locator('#board-detail')).toContainText('A4131');
+  await expect(page.locator('#board-detail')).toContainText('Fuel 1 ·');
+});
+
 test('Italian scenarios deploy fixed forces and score only after the last portion', async ({ page }) => {
   await page.goto('/');
   const play = page.getByRole('button', { name: 'Play / Save', exact: true });

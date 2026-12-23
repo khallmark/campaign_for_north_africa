@@ -49,6 +49,8 @@ test('a plotted march and barrage replay through the combat segment', async ({ p
   await detail.getByText('Plot route').click();
   await page.locator('#route-cpa').fill('8');
   await page.locator('[data-action=route-step][data-hex=C4021]').click();
+  await expect(page.locator('#route-observations')).toContainText('No unique terrain observation');
+  await page.locator('#route-surface').selectOption('clear');
   await expect(page.locator('#order-preview')).toHaveText('1 hex · 2 CP');
   await expect(page.locator('[data-action=route-step][data-hex=C3922]')).toBeDisabled();
   await page.locator('[data-action=play-march]').click();
@@ -154,6 +156,39 @@ test('Italian scenarios deploy fixed forces and score only after the last portio
   await page.getByRole('button', { name: 'Record final result' }).click();
   await page.reload();
   await expect(page.locator('.calendar-chip')).toContainText('Commonwealth strategic victory');
+});
+
+test('close assault resumes the defender decision and prices a tracked retreat', async ({ page }) => {
+  const errors = await startGame(page);
+  await page.locator('[data-action=play]').click();
+  await page.getByText('Save / replace this game', { exact: true }).click();
+  const json = page.getByLabel('Session JSON');
+  const save = JSON.parse(await json.inputValue());
+  Object.assign(save.setup.pieces[0], { hex: 'D1027', identity: 'unit-commonwealth-1-2-gurkha-rifles' });
+  Object.assign(save.setup.pieces[1], { hex: 'D1026', identity: 'unit-italian-114th-infantry-bn' });
+  await json.fill(JSON.stringify(save));
+  await page.getByRole('button', { name: 'Replace with imported game' }).click();
+  await page.locator('#board-roster [data-counter="2"]').click();
+  await page.locator('[data-action=assault]').click();
+  for (const side of ['a', 'd']) {
+    await page.locator(`#assault-${side}-toe`).fill('10');
+    await page.locator(`#assault-${side}-rating`).fill('4');
+  }
+  await page.locator('#assault-shift').fill('3');
+  await page.locator('[data-action=play-assault]').click();
+  await expect(page.locator('#withdraw-preview')).toContainText('lost 3 TOE (30%)');
+  await page.reload();
+  await page.locator('#board-detail [data-action=retreat]').click();
+  await page.locator('#withdraw-city').check();
+  await expect(page.locator('#withdraw-preview')).toContainText('lost 2 TOE (20%)');
+  await page.locator('[data-action=withdraw-step][data-hex=D1028]').click();
+  await expect(page.locator('#withdraw-city')).not.toBeChecked();
+  await expect(page.locator('#withdraw-preview')).toContainText('D1027 → D1028, 3/2 CP');
+  await page.locator('[data-action=play-retreat]').click();
+  await page.reload();
+  await page.locator('#board-roster [data-counter="1"]').click();
+  await expect(page.locator('#board-detail')).toContainText('8 TOE left · 3/2 CP retreated');
+  expect(errors).toEqual([]);
 });
 
 test('anti-armor fire applies both volleys even when the first destroys the defender', async ({ page }) => {

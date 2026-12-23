@@ -161,7 +161,7 @@
 .play-unit-actions button { font-size: 12px; }
 .route-steps { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .route-steps button { font-variant-numeric: tabular-nums; flex: 1 0 90px; }
-#order-preview { display: block; padding: 12px 16px; margin-top: 16px; border-left: 3px solid var(--olive); background: #edf0e5; }
+#order-preview, #withdraw-preview { display: block; padding: 12px 16px; margin-top: 16px; border-left: 3px solid var(--olive); background: #edf0e5; }
 #play-error { color: #8d291d; }
 @media (max-width: 1000px) {
   .floating-panel { width: 210px; }

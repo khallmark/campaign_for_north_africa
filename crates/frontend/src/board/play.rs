@@ -13,6 +13,7 @@ use cna_sim::{
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlInputElement, HtmlSelectElement, HtmlTextAreaElement};
 
+pub(super) mod assault;
 mod combat;
 mod deployment;
 pub(super) mod orders;
@@ -30,7 +31,7 @@ const MODES: [(Mode, &str); 4] = [
 ];
 
 const SAVE_KEY: &str = "cna-rulebook-session-v1";
-const LIMITS: &str = "Pass this browser between players. Both can see all orders. Use the rulebook for movement, reactions, combat outcomes, supply routes and remaining phases. Keep private information out of notes.";
+const LIMITS: &str = "Pass this browser between players. Both can see all orders. Confirm terrain, reactions, combat eligibility, supply routes and remaining phases with the rulebook. Keep private information out of notes.";
 
 fn input(id: &str) -> String {
     document()
@@ -124,6 +125,8 @@ pub(super) fn status(game: &Game) -> String {
         result.title.clone()
     } else if let Some(winner) = game.winner {
         format!("{} wins by concession", side_name(winner))
+    } else if let Some(p) = &game.assault.pending {
+        format!("Defender #{} · retreat or stand", p.defender.id)
     } else if game.ready_to_score() {
         if game.scenario().is_some() {
             "Scenario complete · score objectives".into()
@@ -146,6 +149,7 @@ impl Board {
         self.game.as_ref().is_some_and(|game| {
             !game.finished()
                 && !game.awaiting_stage
+                && game.assault.pending.is_none()
                 && game
                     .pieces
                     .iter()
@@ -246,6 +250,10 @@ impl Board {
             Ok(()) => {
                 self.close();
                 self.render();
+                if action == "play-assault" && self.game.as_ref().unwrap().assault.pending.is_some()
+                {
+                    self.open("play-retreat");
+                }
             }
             Err(error) => {
                 if let Some(alert) = document().get_element_by_id("play-error") {
@@ -336,6 +344,22 @@ impl Board {
                 note: "Single salvo resolved.".into(),
             },
             "play-armor" => orders::armor(self)?,
+            "play-assault" => assault::order(self)?,
+            "play-retreat" => {
+                let id = self
+                    .game
+                    .as_ref()
+                    .unwrap()
+                    .assault
+                    .pending
+                    .as_ref()
+                    .unwrap()
+                    .defender
+                    .id;
+                self.issue(assault::withdraw()?)?;
+                self.selected = Some(id);
+                return Ok(());
+            }
             "play-end-combat" => Order::EndCombat {},
             "play-roll" => Order::Roll {},
             "play-concede" => Order::Concede {},
@@ -424,8 +448,14 @@ pub(super) fn detail(game: &Game, piece: &Piece) -> String {
     if let Some(toe) = game.barrage.remaining(piece.id) {
         effects.push_str(&format!(" · {toe} TOE left"));
     }
-    if game.barrage.pinned(piece.id) {
+    if !piece.eliminated && game.barrage.pinned(piece.id) {
         effects.push_str(" · Pinned");
+    }
+    if game.assault.engaged(piece.id) {
+        effects.push_str(" · Engaged");
+    }
+    if let Some(cp) = game.assault.retreat_cp(piece.id) {
+        effects.push_str(&format!(" · {} CP retreated", quantity(cp)));
     }
     let spent = game.march.spent(piece.id);
     if spent.numerator != 0 {
@@ -496,6 +526,8 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
                 .collect();
             let controls = if game.finished() {
                 "<p>Game ended. Export the record below, or use New operation to clear it.</p>"
+            } else if game.assault.pending.is_some() {
+                r#"<button class="primary" data-action="retreat">Resolve retreat</button>"#
             } else if game.ready_to_score() {
                 ""
             } else if game.awaiting_stage {
@@ -537,6 +569,10 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
                 field("play-seed", "Dice seed", "2026")
             )
         }
+    } else if name == "play-assault" {
+        assault::panel(b)
+    } else if name == "play-retreat" {
+        assault::retreat_panel(b.game.as_ref().unwrap())
     } else if matches!(name, "play-march" | "play-barrage" | "play-armor") {
         orders::panel(b, name)
     } else if name == "play-victory" {

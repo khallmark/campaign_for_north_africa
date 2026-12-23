@@ -150,6 +150,7 @@ impl Game {
         self.barrage.toe.insert(id, remaining);
         if remaining == 0 {
             self.pieces[index].eliminated = true;
+            self.assault.disengage(id);
             self.barrage.pins.remove(&id);
         } else if pin {
             self.barrage.pins.insert(id);

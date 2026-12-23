@@ -72,9 +72,11 @@ pub(super) fn route(b: &Board) -> Result<Route, &'static str> {
             })
             .collect::<Result<_, _>>()?,
         surface: match selection("route-surface").as_str() {
+            "map" => Surface::Map,
             "road" => Surface::Road,
             "track" => Surface::Track,
-            _ => Surface::Clear,
+            "clear" => Surface::Clear,
+            _ => return Err("Select a route surface."),
         },
         cpa,
         cohesion: input("route-cohesion")
@@ -174,20 +176,25 @@ pub(in crate::board) fn preview(b: &Board) {
     let result = if b.modal == Some("play-march") {
         let origin = b.play_piece(b.selected.unwrap()).unwrap().hex;
         let path = input("route-path");
-        let last = path
-            .split_whitespace()
-            .last()
-            .unwrap_or("")
-            .parse()
-            .unwrap_or(origin);
+        let cpa = input("route-cpa").trim().parse::<u16>().unwrap_or_default();
+        let mut last = origin;
+        let mut observations = Vec::new();
+        for hex in path.split_whitespace() {
+            let Ok(next) = hex.parse() else { break };
+            observations.push(game.map_step_summary(last, next, cpa));
+            last = next;
+        }
+        let heading = if selection("route-surface") == "map" {
+            "Automatic · provisional map"
+        } else {
+            "Manual costs selected · provisional map for comparison"
+        };
+        element("route-observations")
+            .set_text_content(Some(&format!("{heading}\n{}", observations.join("\n"))));
         element("route-choices").set_inner_html(&choices(game, last));
         if game.detailed_logistics() {
-            let motor = input("route-cpa")
-                .trim()
-                .parse::<u16>()
-                .is_ok_and(|c| c > 10);
             element("route-motor")
-                .toggle_attribute_with_force("hidden", !motor)
+                .toggle_attribute_with_force("hidden", cpa <= 10)
                 .unwrap();
         }
         route(b).and_then(|r| {
@@ -240,10 +247,11 @@ fn march_panel(game: &Game, piece: &Piece) -> String {
         String::new()
     };
     format!(
-        r#"<h2>Plot route from {}</h2><p>Choose each next hex or enter a path. Enemy positions are disabled. Use one terrain type throughout, with no special crossings. Confirm terrain, control zones, weather and breakdowns on the board before marching.</p>
-    <div class="score-grid"><label>Route surface<select id="route-surface"><option value="clear">Clear ground</option><option value="road">Connected road</option><option value="track">Connected track over clear ground</option></select></label>{}{}</div>{fuel}
+        r#"<h2>Plot route from {}</h2><p>Choose adjacent hexes or type a path. Select Automatic for per-step map costs, or confirm one manual surface throughout. Verify crossings, vehicle eligibility, control zones, weather and breakdowns. Use Move for special costs.</p>
+    <div class="score-grid"><label>Route surface<select id="route-surface"><option value="map">Automatic · map terrain</option><option value="clear">Manual · clear ground</option><option value="road">Manual · connected road</option><option value="track">Manual · track over clear ground</option></select></label>{}{}</div>{fuel}
     <label>Route after departure<input id="route-path" placeholder="Choose adjacent hexes below" maxlength="3000"></label>
     <div class="route-steps" id="route-choices">{}</div><button data-action="route-step">Undo step</button>
+    <p id="route-observations" style="white-space:pre-line;max-height:9em;overflow:auto"></p>
     <output class="play-summary" id="order-preview">{} CP marched this portion</output>{}"#,
         piece.hex,
         field("route-cpa", "Printed CPA", ""),

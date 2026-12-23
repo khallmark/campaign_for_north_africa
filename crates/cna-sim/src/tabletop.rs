@@ -17,6 +17,7 @@ use std::{
 };
 
 pub mod armor;
+pub mod assault;
 pub mod barrage;
 pub mod campaign;
 pub mod dumps;
@@ -90,6 +91,17 @@ pub enum Order {
         defender: armor::Force,
         shift: u8,
     },
+    Assault {
+        attacker: assault::Infantry,
+        defender: assault::Infantry,
+        defense: assault::Defense,
+        shift: i8,
+    },
+    Retreat {
+        path: Vec<HexId>,
+        surface: march::Surface,
+        major_city: bool,
+    },
     EndCombat {},
     Move {
         id: usize,
@@ -155,6 +167,7 @@ pub struct Game {
     pub march: march::State,
     pub barrage: barrage::State,
     armor_targets: BTreeMap<HexId, usize>,
+    pub assault: assault::State,
     pub in_combat: bool,
     first: Side,
     pub awaiting_stage: bool,
@@ -232,6 +245,7 @@ impl Game {
             march: march::State::default(),
             barrage: barrage::State::default(),
             armor_targets: BTreeMap::new(),
+            assault: assault::State::default(),
             in_combat: false,
             first: setup.first,
             awaiting_stage: false,
@@ -363,6 +377,9 @@ impl Game {
         if self.finished() {
             return Err("This game has ended.");
         }
+        if self.assault.pending.is_some() && !matches!(order, Order::Retreat { .. }) {
+            return Err("Resolve the defender’s retreat or stand before any further orders.");
+        }
         if self.awaiting_stage
             && !matches!(
                 order,
@@ -374,6 +391,23 @@ impl Game {
             );
         }
         match order {
+            Order::Assault {
+                attacker,
+                defender,
+                defense,
+                shift,
+            } => self.close_assault(*attacker, *defender, *defense, *shift),
+            Order::Retreat {
+                path,
+                surface,
+                major_city,
+            } => self.retreat(path, *surface, *major_city),
+            Order::Barrage { .. } | Order::AntiArmor { .. } if self.assault.started() => {
+                Err("Resolve artillery and anti-armor fire before close assaults.")
+            }
+            Order::March { route, .. } if self.assault.engaged(route.id) => {
+                Err("Use Move to adjudicate the cost of breaking engagement (§8.6).")
+            }
             Order::March { .. } | Order::Move { .. } if self.in_combat => {
                 Err("End the combat segment before moving again.")
             }
@@ -405,9 +439,7 @@ impl Game {
                 if !self.in_combat {
                     return Err("No open combat segment.");
                 }
-                self.barrage.end_segment();
-                self.armor_targets.clear();
-                self.in_combat = false;
+                self.end_segment();
                 Ok("Combat segment ended. Artillery pins cleared.".into())
             }
             Order::Move {
@@ -459,6 +491,7 @@ impl Game {
                 let piece = self.own(*id)?;
                 piece.hex = *to;
                 piece.dug_in = false;
+                self.assault.disengage(*id);
                 let debit = match (movement, cost) {
                     (Some(_), Some(FuelPoints(p))) => {
                         format!("§49.13: debited {} fuel from {source}. ", quantity(p))
@@ -490,6 +523,12 @@ impl Game {
                     .ok_or("Choose a surviving enemy counter.")?;
                 target.eliminated = *defender_lost;
                 self.own(*attacker)?.eliminated = *attacker_lost;
+                if *attacker_lost {
+                    self.assault.disengage(*attacker);
+                }
+                if *defender_lost {
+                    self.assault.disengage(*defender);
+                }
                 Ok(format!("Combat {attacker} → {defender}: {strength}attacker eliminated={attacker_lost}, defender eliminated={defender_lost}. Player-adjudicated result: {reason}"))
             }
             Order::Supplies {
@@ -528,14 +567,13 @@ impl Game {
             }
             Order::EndTurn { note: reason } => {
                 note(reason)?;
-                self.barrage.end_segment();
-                self.armor_targets.clear();
-                self.in_combat = false;
+                self.end_segment();
                 self.march.end_portion();
                 if self.active == self.first {
                     self.active = other(self.active);
                 } else {
                     self.awaiting_stage = true;
+                    self.assault = assault::State::default();
                     if self.scenario().is_some() && self.calendar.operations_stage() == 3 {
                         let losses = self.evaporate_dumps(fuel::LossPeriod::Weekly)?;
                         let initiative = if self.ready_to_score() {
@@ -600,6 +638,13 @@ impl Game {
                 ))
             }
         }
+    }
+
+    fn end_segment(&mut self) {
+        self.barrage.end_segment();
+        self.armor_targets.clear();
+        self.assault.end_segment();
+        self.in_combat = false;
     }
 
     pub fn save(&self) -> String {

@@ -99,6 +99,9 @@ impl Board {
         self.modal = Some(name);
         let host = document().get_element_by_id("board-dialog").unwrap();
         host.set_inner_html(&view::dialog(self, name));
+        if name == "play-retreat" || document().get_element_by_id("assault-target").is_some() {
+            play::assault::refresh(self);
+        }
         host.query_selector("dialog")
             .unwrap()
             .unwrap()
@@ -185,6 +188,10 @@ impl Board {
             play::orders::step(self, element);
             return None;
         }
+        if action == "withdraw-step" {
+            play::assault::step(self, element);
+            return None;
+        }
         if action.starts_with("play-") {
             self.play_action(&action);
             if matches!(action.as_str(), "play-graziani" | "play-italy") && self.modal.is_none() {
@@ -194,7 +201,9 @@ impl Board {
                     .and_then(|c| c.hex)
                     .map(geometry::center);
             }
-            if matches!(action.as_str(), "play-move" | "play-march") && self.modal.is_none() {
+            if matches!(action.as_str(), "play-move" | "play-march" | "play-retreat")
+                && self.modal.is_none()
+            {
                 return self.selected().and_then(|c| c.hex).map(geometry::center);
             }
             return None;
@@ -202,6 +211,7 @@ impl Board {
         if let Some(game) = &self.game {
             let dialog = match action.as_str() {
                 "calendar" => Some("play"),
+                "end" | "retreat" if game.assault.pending.is_some() => Some("play-retreat"),
                 "end" if game.finished() => Some("play"),
                 "end" if game.ready_to_score() => Some("play-victory"),
                 "victory" => Some("play-victory"),
@@ -210,6 +220,7 @@ impl Board {
                 "march" => Some("play-march"),
                 "barrage" => Some("play-barrage"),
                 "armor" => Some("play-armor"),
+                "assault" => Some("play-assault"),
                 "move-counter" => Some("play-move"),
                 "attack" => Some("play-combat"),
                 "resupply" => Some("play-supplies"),
@@ -226,6 +237,7 @@ impl Board {
                         | "march"
                         | "barrage"
                         | "armor"
+                        | "assault"
                 ) && !self.selected.is_some_and(|id| self.can_order(id))
                 {
                     self.message =
@@ -603,6 +615,14 @@ pub fn mount() -> Result<(), JsValue> {
         }
         BOARD.with(|b| {
             let b = b.borrow();
+            if event.type_() == "input"
+                && matches!(
+                    target.id().as_str(),
+                    "assault-target" | "withdraw-city" | "withdraw-surface"
+                )
+            {
+                play::assault::refresh(&b);
+            }
             if event.type_() == "input"
                 && (target.id().starts_with("route-")
                     || target.id().starts_with("salvo-")

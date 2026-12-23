@@ -1,4 +1,4 @@
-//! Voluntary ground movement only. Submitting a March certifies a uniform,
+//! Voluntary ground movement only. Submitting a March certifies a
 //! traversable route with no extra costs or stops (including §§8.14–15, 8.23,
 //! 8.34 and 10). Counter locations alone cannot establish zones of control.
 //! The ledger counts marches this portion, not combat or reaction CP (§6.14).
@@ -11,9 +11,13 @@ use cna_map::{
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, num::NonZeroU32};
 
+mod recognition;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Surface {
+    /// Re-evaluate each crossing from the bundled section-local surveys.
+    Map,
     Clear,
     Road,
     /// Connected track over clear terrain only: §8.37 erratum, TEC note 8.
@@ -50,7 +54,7 @@ struct Record {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State(BTreeMap<usize, Record>);
 
-fn points(halves: u32) -> Points {
+pub(super) fn points(halves: u32) -> Points {
     if halves.is_multiple_of(2) {
         Points {
             numerator: halves / 2,
@@ -74,51 +78,55 @@ impl State {
     }
 }
 
-impl Route {
-    fn step_halves(&self) -> u32 {
-        match self.surface {
-            Surface::Clear => 4,
-            Surface::Road if self.cpa > 10 => 1,
-            Surface::Road | Surface::Track => 2,
-        }
+impl Game {
+    fn adjusted_step(&self, hex: HexId, step: u32) -> Result<u32, &'static str> {
+        self.weather
+            .as_ref()
+            .map_or(Ok(step), |w| w.march_halves(hex.section(), step))
     }
 
-    fn half_cp(&self, step: u32) -> Result<u32, &'static str> {
-        if self.cpa == 0 || !(-25..=10).contains(&self.cohesion) {
+    // Return both the route cost and its final step, in half CP. Cohesion
+    // is checked immediately before that step, not against an average cost.
+    pub(super) fn march_halves(&self, route: &Route) -> Result<(u32, u32), &'static str> {
+        if route.path.is_empty() {
+            return Err("Enter at least one hex after the origin.");
+        }
+        if route.cpa == 0 || !(-25..=10).contains(&route.cohesion) {
             return Err(
                 "§§6.11, 6.23, 8.17: movement requires positive CPA and cohesion −25 to +10.",
             );
         }
-        let cost = u32::try_from(self.path.len())
-            .ok()
-            .and_then(|n| n.checked_mul(step))
-            .ok_or("Route cost exceeds ledger precision.")?;
-        Ok(cost)
-    }
-}
-
-impl Game {
-    fn march_step(&self, route: &Route) -> Result<u32, &'static str> {
-        let section = route
-            .path
-            .first()
-            .ok_or("Enter at least one hex after the origin.")?
-            .section();
-        let step = route.step_halves();
-        self.weather
-            .as_ref()
-            .map_or(Ok(step), |w| w.march_halves(section, step))
+        let mut at = self
+            .pieces
+            .iter()
+            .find(|p| p.id == route.id)
+            .ok_or("Select a counter to march.")?
+            .hex;
+        let mut total = 0u32;
+        let mut last = 0;
+        for &next in &route.path {
+            last = match route.surface {
+                Surface::Map => self.map_step(at, next, route.cpa).1?,
+                Surface::Clear => self.adjusted_step(next, 4)?,
+                Surface::Road if route.cpa > 10 => self.adjusted_step(next, 1)?,
+                Surface::Road | Surface::Track => self.adjusted_step(next, 2)?,
+            };
+            total = total
+                .checked_add(last)
+                .ok_or("Route cost exceeds ledger precision.")?;
+            at = next;
+        }
+        Ok((total, last))
     }
 
     pub fn march_cost(&self, route: &Route) -> Result<Points, &'static str> {
-        route.half_cp(self.march_step(route)?).map(points)
+        self.march_halves(route).map(|(total, _)| points(total))
     }
 
     pub(super) fn march(&mut self, route: &Route) -> Result<String, &'static str> {
         let id = route.id;
         let mut at = self.own(id)?.hex;
-        let step = self.march_step(route)?;
-        let halves = route.half_cp(step)?;
+        let (halves, step) = self.march_halves(route)?;
         let cpa = route.cpa;
         let previous = self.march.0.get(&id);
         if previous.is_some_and(|r| r.cpa != cpa) {
@@ -202,6 +210,10 @@ mod tests {
     use crate::tabletop::{Calendar, Mode, Piece, Setup, Supplies};
 
     fn game() -> Game {
+        game_at("A1110")
+    }
+
+    fn game_at(origin: &str) -> Game {
         let piece = |id, side, hex: &str| Piece {
             id,
             side,
@@ -221,7 +233,7 @@ mod tests {
             scenario: None,
             first: Side::Commonwealth,
             pieces: vec![
-                piece(7, Side::Commonwealth, "A1110"),
+                piece(7, Side::Commonwealth, origin),
                 piece(8, Side::Axis, "A1114"),
             ],
             seed: 1,
@@ -245,6 +257,59 @@ mod tests {
             route,
             note: "Confirmed normal conditions.".into(),
         })
+    }
+
+    #[test]
+    fn mapped_tracks_charge_the_entered_hex_in_either_direction_and_replay() {
+        let mut g = game_at("D1027");
+        let mut r = route(&["D1028", "D1029"]);
+        r.surface = Surface::Map;
+        // Desert and Clear on connected track, not two flat 1 CP steps.
+        assert_eq!(g.march_halves(&r), Ok((5, 2)));
+        submit(&mut g, r).unwrap();
+        let mut back = route(&["D1028"]);
+        back.surface = Surface::Map;
+        submit(&mut g, back).unwrap();
+        assert_eq!(quantity(g.march.spent(7)), "4");
+        assert_eq!(Game::load(&g.save()).unwrap(), g);
+    }
+
+    #[test]
+    fn mapped_costs_require_the_actual_shared_side_for_a_discount() {
+        let g = game();
+        let step = |from: &str, to: &str, cpa| {
+            g.map_step(from.parse().unwrap(), to.parse().unwrap(), cpa)
+                .1
+        };
+        assert_eq!(step("A1110", "A1111", 8), Ok(6)); // Rough
+        assert_eq!(step("A1110", "A1111", 20), Ok(8));
+        assert_eq!(step("A1114", "A1115", 8), Ok(3)); // Rough via track
+        assert_eq!(step("A1809", "A1810", 8), Ok(3)); // Track halves Clear + Wadi
+        assert_eq!(step("A1809", "A1810", 20), Ok(6));
+        assert_eq!(step("B5607", "B5608", 8), Ok(2)); // Road
+        assert_eq!(step("B5607", "B5608", 20), Ok(1));
+        assert!(step("B5608", "B5607", 20).is_err()); // Conflicting terrain
+    }
+
+    #[test]
+    fn unknown_or_disconnected_map_steps_do_not_fall_back_to_manual_clear() {
+        for (origin, path) in [
+            ("C4020", &["C4021"][..]),      // Sollum road, unknown terrain
+            ("C4019", &["C4020"]),          // Track and unresolved construction
+            ("C3919", &["C3920", "C3921"]), // Unresolved second crossing
+            ("D1027", &["D1029"]),
+            ("D1027", &["E1028"]),
+        ] {
+            let mut g = game_at(origin);
+            let mut r = route(path);
+            r.surface = Surface::Map;
+            assert!(g.march_cost(&r).is_err());
+            assert!(submit(&mut g, r).is_err());
+            assert_eq!(g, game_at(origin));
+        }
+        let mut g = game_at("C4020");
+        submit(&mut g, route(&["C4021"])).unwrap();
+        assert_eq!(g.march.spent(7), points(4));
     }
 
     #[test]

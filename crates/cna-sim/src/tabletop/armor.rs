@@ -104,6 +104,9 @@ impl Game {
         for (index, unit, loss) in [(di, d, losses[0]), (ai, a, losses[1])] {
             let left = unit.toe - loss;
             self.pieces[index].eliminated = left == 0;
+            if left == 0 {
+                self.assault.disengage(unit.id);
+            }
             self.barrage.toe.insert(unit.id, left);
             report.push_str(&format!("#{} lost {loss} TOE; {left} left. ", unit.id));
         }

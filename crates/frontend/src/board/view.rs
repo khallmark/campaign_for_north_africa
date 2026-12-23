@@ -100,6 +100,12 @@ pub(super) fn roster(b: &Board) -> String {
 }
 
 pub(super) fn detail(b: &Board) -> String {
+    if let Some(p) = b.game.as_ref().and_then(|g| g.assault.pending.as_ref()) {
+        return format!(
+            r#"<div class="panel-empty"><h2>Defender’s decision</h2><p>Counter #{} at {} must retreat {} or take extra losses.</p><button class="primary" data-action="retreat">Resolve retreat</button></div>"#,
+            p.defender.id, p.origin, p.required
+        );
+    }
     let Some(c) = b.selected() else {
         if let Some(game) = &b.game {
             if let Some(scenario) = game.scenario() {
@@ -119,7 +125,7 @@ pub(super) fn detail(b: &Board) -> String {
     let identity = b.inventory.find(&c.identity).unwrap();
     if let Some(piece) = b.play_piece(c.id) {
         let controls = if b.can_order(c.id) {
-            r#"<div class="play-unit-actions"><button class="primary" data-action="march">Plot route</button><button class="primary" data-action="barrage">Barrage</button><button class="primary" data-action="armor">Anti-armor</button><button data-action="move-counter">Move</button><button data-action="attack">Combat result</button><button data-action="resupply">Supply ledger</button><button data-action="digin">Construction</button></div>"#
+            r#"<div class="play-unit-actions"><button class="primary" data-action="march">Plot route</button><button class="primary" data-action="barrage">Barrage</button><button class="primary" data-action="armor">Anti-armor</button><button class="primary" data-action="assault">Close assault</button><button data-action="move-counter">Move</button><button data-action="attack">Combat result</button><button data-action="resupply">Supply ledger</button><button data-action="digin">Construction</button></div>"#
         } else {
             "<p>Only the active player’s surviving counters can receive orders.</p>"
         };
@@ -192,7 +198,7 @@ pub(super) fn counters(b: &Board, viewport: Viewport) -> String {
 
 pub(super) fn dialog(b: &Board, name: &str) -> String {
     let (title, content) = match name {
-        "play" | "play-march" | "play-barrage" | "play-armor" | "play-move" | "play-combat" | "play-supplies" | "play-digin" | "play-end" | "play-concede" | "play-victory" => play::dialog(b, name),
+        "play" | "play-march" | "play-barrage" | "play-armor" | "play-assault" | "play-retreat" | "play-move" | "play-combat" | "play-supplies" | "play-digin" | "play-end" | "play-concede" | "play-victory" => play::dialog(b, name),
         "catalog" => ("Unit catalog", b.catalog.panel()),
         "reinforcements" => ("Reinforcements", b.inventory.planning_panel()),
         "calendar" => ("Campaign calendar", calendar::panel(b.turn, b.stage)),

@@ -19,11 +19,13 @@ adjudicating setup and initiative from the rulebook. This is local, open-informa
 play for two people sharing a browser, not an AI opponent or certified simulation.
 
 Select an active counter and choose **Plot route** for a march within one map
-section on clear ground, connected roads or connected tracks over clear ground.
-Confirm terrain, crossings, zones of control, reactions and breakdowns. The game
+section. Automatic pricing reads the provisional terrain and crossing for each
+step. An unknown side uses terrain alone. Check that no extra costs apply.
+Unresolved ground or conflicting crossings stop the whole march. Confirm one
+manual surface instead, or use **Move** to adjudicate special cases.
+Confirm zones of control, reactions and breakdowns. The game
 checks consecutive steps and enemy occupancy, applies regional storm costs,
-tracks march CP and charges motorized fuel in detailed logistics. Use **Move**
-for mixed terrain, section seams, storms on map E and other special cases.
+tracks march CP and charges motorized fuel in detailed logistics.
 
 Choose **Barrage** for one adjacent artillery attack. Confirm eligibility,
 ammunition, simultaneous fire, strength and terrain shifts. The game rolls
@@ -31,6 +33,16 @@ the §12.6 table, applies TOE losses, pins and eliminations, and reports truck
 losses for manual assignment. After barrages, **Anti-armor** resolves a duel
 between two adjacent tank units. Both fire at full committed strength before
 the game applies damage against armor protection. Track wrecks separately.
+
+Next, choose **Close assault** for one foot infantry counter against a lone
+adjacent defender. Confirm unit types, ammunition, ratings and other shifts.
+The game applies raw superiority and pins, rolls both sides and records losses.
+For the gap at defender +2, rolls 34–36 count as 5% losses. Pass the browser
+to the defender to plot a retreat or stand. Skipped steps add 10% each unless
+you confirm a major city. The decision survives a reload and blocks new orders.
+Apply reported DP, RP and prisoner transfers by hand. Retreat CP appear in the
+unit detail separately from voluntary marches.
+
 **End combat segment** clears pins and allows movement again. Use **Combat
 result** for mixed forces, halftracks and other attacks. Whole-counter eliminations leave the map;
 exact fuel costs debit the entered ledger and reject insufficient stock. Unknown

@@ -38,6 +38,42 @@ async function startGame(page: Page, firstPlayer = 'axis', finalStage = false) {
   return errors;
 }
 
+test('Italian scenarios deploy fixed forces and score only after the last portion', async ({ page }) => {
+  await page.goto('/');
+  const play = page.getByRole('button', { name: 'Play / Save', exact: true });
+  await play.click();
+  await page.getByRole('button', { name: /Graziani/ }).click();
+  await expect(page.locator('#board-roster [data-counter]')).toHaveCount(206);
+  await expect(page.locator('.calendar-chip')).toContainText('1 of 6');
+  await expect(page.locator('#board-detail')).toContainText('Weather');
+  await expect(page.locator('.counter-marker[data-counter="1"]')).toHaveText('×14');
+  const layers = await page.locator('.research-viewport').evaluate(view =>
+    [...view.children].map(el => [el.id, Number(getComputedStyle(el).zIndex) || 0] as const));
+  const [counters, terrain] = [layers.find(([id]) => id === 'board-counters')![1], Math.max(...layers.filter(([id]) => id !== 'board-counters').map(([, z]) => z))];
+  expect(counters).toBeGreaterThan(terrain);
+  await play.click();
+  await page.getByText('Save / replace this game', { exact: true }).click();
+  const json = page.getByLabel('Session JSON');
+  const save = JSON.parse(await json.inputValue());
+  expect(new Set(save.setup.pieces.map(p => p.identity)).size).toBe(206);
+  expect(save.setup.pieces.filter(p => p.side === 'commonwealth')).toHaveLength(38);
+  for (let i = 1; i <= 18; i++) {
+    save.orders.push({ kind: 'end_turn', note: 'First portion' });
+    if (i === 18) break;
+    save.orders.push({ kind: 'end_turn', note: 'Second portion' }, { kind: 'begin_stage', first: 'axis', note: 'Initiative declared' });
+  }
+  await json.fill(JSON.stringify(save));
+  await page.getByRole('button', { name: 'Replace with imported game' }).click();
+  await expect(page.locator('.calendar-chip')).toContainText('Commonwealth to act');
+  await endPortion(page);
+  await page.getByRole('button', { name: 'Complete player portion / advance stage' }).click();
+  await page.getByLabel('Tobruk', { exact: true }).selectOption('commonwealth');
+  await note(page, 'Confirmed convoy to Cairo');
+  await page.getByRole('button', { name: 'Record final result' }).click();
+  await page.reload();
+  await expect(page.locator('.calendar-chip')).toContainText('Commonwealth strategic victory');
+});
+
 test('combat uses one target total and replays strength with the setup mode', async ({ page }) => {
   const errors = await startGame(page, 'commonwealth');
   await page.locator('#board-roster [data-counter="1"]').click();

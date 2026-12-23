@@ -7,12 +7,13 @@ use cna_sim::{
     official::state::{
         AmmunitionPoints, Calendar, FuelPoints, Mode, Side, StoresPoints, Supplies, WaterPoints,
     },
-    tabletop::{side_name, Game, Order, Piece, Setup},
+    tabletop::{italy::Scenario, side_name, Game, Order, Piece, Setup},
 };
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlInputElement, HtmlSelectElement, HtmlTextAreaElement};
 
 mod combat;
+mod deployment;
 pub(super) use combat::preview;
 mod victory;
 
@@ -27,7 +28,7 @@ const MODES: [(Mode, &str); 4] = [
 ];
 
 const SAVE_KEY: &str = "cna-rulebook-session-v1";
-const LIMITS: &str = "Local, open-information hot-seat. Players adjudicate terrain, CP, reaction, combat, supply access and all rulebook phases. This is not the certified official simulation. No historical setup or ratings are invented. Do not put passwords or private save credentials in notes.";
+const LIMITS: &str = "Pass this browser between players. Both can see all orders. Use the rulebook for movement, reactions, combat outcomes, supply routes and remaining phases. Keep private information out of notes.";
 
 fn input(id: &str) -> String {
     document()
@@ -95,7 +96,11 @@ pub(super) fn status(game: &Game) -> String {
     } else if let Some(winner) = game.winner {
         format!("{} wins by concession", side_name(winner))
     } else if game.ready_to_score() {
-        "Campaign complete · score victory".into()
+        if game.scenario().is_some() {
+            "Scenario complete · score objectives".into()
+        } else {
+            "Campaign complete · score victory".into()
+        }
     } else if game.awaiting_stage {
         "Stage complete · resolve next-stage phases".into()
     } else {
@@ -225,15 +230,40 @@ impl Board {
     }
 
     fn execute_play_action(&mut self, action: &str) -> Result<(), &'static str> {
-        if action == "play-start" {
-            let pieces = self
-                .counters
+        if matches!(action, "play-start" | "play-graziani" | "play-italy") {
+            let scenario = match action {
+                "play-graziani" => Some(Scenario::Graziani),
+                "play-italy" => Some(Scenario::ItalianCampaign),
+                _ => None,
+            };
+            let initial;
+            let counters = if scenario.is_some() {
+                initial = deployment::INITIAL
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &(identity, hex))| Counter {
+                        id: i + 1,
+                        identity: identity.into(),
+                        hex: hex.parse().ok(),
+                    })
+                    .collect::<Vec<_>>();
+                &initial
+            } else {
+                &self.counters
+            };
+            let pieces = counters
                 .iter()
                 .map(|c| {
                     Ok(Piece {
                         id: c.id,
                         identity: c.identity.clone(),
-                        side: identity_side(&self.inventory.find(&c.identity).unwrap().side)?,
+                        side: identity_side(
+                            &self
+                                .inventory
+                                .find(&c.identity)
+                                .ok_or("Unknown deployment identity.")?
+                                .side,
+                        )?,
                         hex: c.hex.ok_or("Place every counter before starting.")?,
                         supplies: None,
                         eliminated: false,
@@ -243,7 +273,8 @@ impl Board {
                 .collect::<Result<Vec<_>, &'static str>>()?;
             let selected_mode = selection("play-mode");
             return self.install_game(Game::new(Setup {
-                name: input("play-name"),
+                name: scenario.map_or_else(|| input("play-name"), |s| s.title().into()),
+                scenario,
                 mode: Some(
                     MODES
                         .iter()
@@ -251,7 +282,11 @@ impl Board {
                         .ok_or("Choose a rules mode.")?
                         .0,
                 ),
-                calendar: Calendar::new(self.turn as u16, self.stage as u8)?,
+                calendar: if scenario.is_some() {
+                    Calendar::new(1, 1)?
+                } else {
+                    Calendar::new(self.turn as u16, self.stage as u8)?
+                },
                 first: first(),
                 pieces,
                 seed: input("play-seed")
@@ -265,8 +300,8 @@ impl Board {
         let order = match action {
             "play-roll" => Order::Roll {},
             "play-concede" => Order::Concede {},
-            "play-delta" | "play-cutoff" | "play-score" => Order::Campaign {
-                claim: victory::claim(action)?,
+            "play-delta" | "play-cutoff" | "play-score" | "play-objectives" => Order::Campaign {
+                claim: victory::claim(action, self.game.as_ref().unwrap())?,
                 note: text("play-note"),
             },
             "play-end" => Order::EndTurn {
@@ -321,7 +356,13 @@ impl Board {
                         },
                         note,
                     },
-                    "play-digin" => Order::DigIn { id, note },
+                    "play-digin" => Order::DigIn {
+                        id,
+                        note,
+                        delta: document()
+                            .get_element_by_id("play-nile")
+                            .is_some_and(|e| e.unchecked_into::<HtmlInputElement>().checked()),
+                    },
                     _ => return Err("Unknown order."),
                 }
             }
@@ -402,18 +443,29 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
                 submit("play-import", "Replace with imported game")
             )
         } else {
+            let (instructions, controls) = if b.counters.is_empty() {
+                (format!("<p>September III, 1940 · Italy chooses who acts first. Start with {} fixed ground counters, weekly initiative rolls and regional weather.</p><details><summary>Partial deployment · §60</summary><p>{}</p></details>", deployment::INITIAL.len(), escape(deployment::NOTES)),
+                r#"<p id="play-error" role="alert"></p><div class="combat-grid scenario-start"><button data-action="play-graziani"><strong>Graziani’s Offensive</strong><small>6 weeks · 18 stages · Hold objectives</small></button><button data-action="play-italy"><strong>The Italian Campaign</strong><small>20 weeks · 60 stages · Score territory</small></button></div><p>For a custom campaign, close this window and place both sides using Reinforcements.</p>"#.into())
+            } else {
+                (format!("<p>Use the counters you placed and the starting date from Campaign calendar. Supplies start unknown. Clear the board with New operation to choose an Italian scenario.</p>{}", field("play-name", "Operation / setup reference", "")), submit("play-start", "Start hot-seat game"))
+            };
             format!(
-                r#"<h2>Play on this board</h2><p>{LIMITS}</p><p>1. Use Reinforcements to add counters for both sides and place them.<br>2. Set the starting week/stage in Campaign calendar.<br>3. Agree the scenario setup and initiative using the rulebook, then start here. Supplies begin unknown, not zero. No AI or network opponent: pass this browser between players.</p><div class="play-fields">{}{}{}<p>Dice seed is public and reproducible, not a competitive secret.</p></div>{}<details><summary>Import a saved game</summary><label>Session JSON<textarea id="play-save" spellcheck="false"></textarea></label><button data-action="play-import">Import game</button></details>"#,
-                field("play-name", "Operation / setup reference", ""),
-                format_args!("{}<label>Rules mode (fixed at setup)<select id=\"play-mode\">{}</select></label>", first_field(), MODES.iter().map(|(_, label)| format!("<option>{label}</option>")).collect::<String>()),
-                field("play-seed", "Dice seed", "2026"),
-                submit("play-start", "Start hot-seat game")
+                r#"<h2>Play on this board</h2>{instructions}<div class="score-grid">{}<label>Rules mode (fixed at setup)<select id="play-mode">{}</select></label>{}</div>{controls}<p>{LIMITS}</p><details><summary>Import a saved game</summary><label>Session JSON<textarea id="play-save" spellcheck="false"></textarea></label><button data-action="play-import">Import game</button></details>"#,
+                first_field(),
+                MODES
+                    .iter()
+                    .map(|(_, label)| format!("<option>{label}</option>"))
+                    .collect::<String>(),
+                field("play-seed", "Dice seed", "2026")
             )
         }
     } else if name == "play-victory" {
         victory::panel(b.game.as_ref().unwrap())
     } else if name == "play-end" {
-        if b.game.as_ref().unwrap().awaiting_stage {
+        let game = b.game.as_ref().unwrap();
+        if game.awaiting_stage && game.scenario().is_some() {
+            format!("<h2>Begin next operations stage</h2><p>{} holds initiative and chooses who acts first. Confirm preliminary orders below. Weather rolls when the stage begins.</p>{}{}{}", side_name(game.initiative.unwrap()), first_field(), note_field(), submit("play-stage", "Begin next stage"))
+        } else if game.awaiting_stage {
             format!("<h2>Begin next operations stage</h2><p>Both player portions are complete. Resolve all applicable phases in the rulebook, including weekly initiative/convoys when the week changes and stage initiative declaration/weather. This button does not execute them.</p>{}{}{}", first_field(), note_field(), submit("play-stage", "Begin next stage"))
         } else {
             format!("<h2>Complete player portion</h2><p>Confirm movement, combat, reactions, convoy/rail movement, repair, patrol and all other applicable phases are adjudicated. The other player acts next; only after both portions can the stage advance.</p>{}{}", note_field(), submit("play-end", "Confirm player portion complete"))
@@ -432,7 +484,12 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
                 let s = piece.supplies;
                 format!("<h2>Record supply ledger</h2><p>Enter the new absolute balances after resolving access, transfers and expenditure. This is an adjudicated ledger, not free resupply. Fractions such as 3/2 are exact.</p>{}{}{}{}", field("play-fuel", "Fuel points", &s.map(|v| quantity(v.fuel.0)).unwrap_or_default()), field("play-ammo", "Ammunition points", &s.map(|v| quantity(v.ammunition.0)).unwrap_or_default()), field("play-stores", "Stores points", &s.map(|v| quantity(v.stores.0)).unwrap_or_default()), field("play-water", "Water points", &s.map(|v| quantity(v.water.0)).unwrap_or_default()))
             }
-            _ => "<h2>Record construction</h2><p>Confirm the rulebook requirements, expenditure and completion. This marker does not automatically grant fortification or combat benefits.</p>".into(),
+            _ => {
+                let exception = if b.game.as_ref().unwrap().weather.as_ref().is_some_and(|w| w.delta_exception(piece.hex.section())) {
+                    r#"<label><input type="checkbox" id="play-nile">Both players confirm this hex is in the Nile Delta (§29.41)</label>"#
+                } else { "" };
+                format!("<h2>Record construction</h2><p>Confirm the rulebook requirements, expenditure and completion. This marker does not automatically grant fortification or combat benefits.</p>{exception}")
+            },
         };
         format!("{fields}{}{}", note_field(), submit(name, "Record order"))
     };

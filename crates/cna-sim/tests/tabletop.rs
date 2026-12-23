@@ -11,6 +11,7 @@ fn starting(turn: u16, stage: u8) -> Game {
     Game::new(Setup {
         name: "Integration fixture — no historical deployment claim".into(),
         mode: None,
+        scenario: None,
         calendar: Calendar::new(turn, stage).unwrap(),
         first: Side::Axis,
         seed: 97,
@@ -27,6 +28,79 @@ fn starting(turn: u16, stage: u8) -> Game {
             .to_vec(),
     })
     .unwrap()
+}
+
+#[test]
+fn italian_scenarios_run_their_own_calendar_and_replay_every_stage() {
+    use cna_sim::{
+        official::state::Mode,
+        tabletop::{campaign::Claim, italy::Scenario},
+    };
+    for (scenario, stages) in [(Scenario::Graziani, 18), (Scenario::ItalianCampaign, 60)] {
+        let mut g = Game::new(Setup {
+            name: scenario.title().into(),
+            mode: Some(Mode::DetailedLogisticsAbstractAir58),
+            scenario: Some(scenario),
+            calendar: Calendar::new(1, 1).unwrap(),
+            first: Side::Commonwealth,
+            pieces: game().pieces,
+            seed: 2026,
+        })
+        .unwrap();
+        assert_eq!(g.initiative, Some(Side::Axis));
+        assert_eq!(g.active, Side::Commonwealth);
+        let mut occupation = vec![None; scenario.objectives().len()];
+        occupation[0] = Some(Side::Axis);
+        let score = Order::Campaign {
+            claim: Claim::Italy {
+                occupation,
+                isolated: false,
+            },
+            note: "Supply confirmed".into(),
+        };
+        let advance = Order::BeginStage {
+            first: Side::Axis,
+            note: "Order chosen".into(),
+        };
+        for n in 1..=stages {
+            let winner = g.initiative;
+            for _ in 0..2 {
+                assert!(g.apply(score.clone()).is_err());
+                g.apply(Order::EndTurn {
+                    note: "Resolved".into(),
+                })
+                .unwrap();
+            }
+            if n % 3 != 0 {
+                assert_eq!(g.initiative, winner);
+            }
+            if n < stages {
+                g.apply(advance.clone()).unwrap();
+            }
+        }
+        assert_eq!(
+            g.log.iter().filter(|s| s.contains("Weather ")).count(),
+            stages
+        );
+        assert_eq!(
+            g.log
+                .iter()
+                .filter(|s| s.contains("initiative: Italy"))
+                .count(),
+            stages / 3 - 1
+        );
+        assert!(g.ready_to_score());
+        assert!(g.apply(advance).is_err());
+        assert!(g
+            .apply(Order::Campaign {
+                claim: Claim::Points(Default::default()),
+                note: "Wrong scoring rules".into()
+            })
+            .is_err());
+        g.apply(score).unwrap();
+        assert_eq!(g.winner, Some(Side::Axis));
+        assert_eq!(Game::load(&g.save()).unwrap(), g);
+    }
 }
 
 #[test]
@@ -206,6 +280,7 @@ fn hotseat_round_trip_keeps_orders_exact_stock_dice_and_finished_result() {
     assert_eq!(game.calendar, Calendar::new(1, 3).unwrap());
     game.apply(Order::DigIn {
         id: 2,
+        delta: false,
         note: "Construction adjudicated".into(),
     })
     .unwrap();
@@ -272,6 +347,7 @@ fn invalid_orders_and_saves_cannot_change_position_or_skip_both_players() {
         },
         Order::DigIn {
             id: 1,
+            delta: false,
             note: String::new(),
         },
         Order::BeginStage {

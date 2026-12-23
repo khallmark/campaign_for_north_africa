@@ -3,15 +3,18 @@
 //! Saves contain the starting position and orders; loading replays every order.
 use crate::official::{
     fuel,
+    initiative::InitiativeRatings,
     rng::RecordedRng,
     state::{Calendar, FuelPoints, Mode, RngState, Side, Supplies},
     strength::Allocation,
+    weather::{self, Weather},
 };
 use cna_map::{geometry, hex::HexId};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, num::NonZeroU32};
 
 pub mod campaign;
+pub mod italy;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -31,6 +34,8 @@ pub struct Setup {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<Mode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scenario: Option<italy::Scenario>,
     pub calendar: Calendar,
     pub first: Side,
     pub pieces: Vec<Piece>,
@@ -62,6 +67,8 @@ pub enum Order {
     },
     DigIn {
         id: usize,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        delta: bool,
         note: String,
     },
     Roll {},
@@ -94,6 +101,8 @@ pub struct Game {
     pub pieces: Vec<Piece>,
     pub calendar: Calendar,
     pub active: Side,
+    pub initiative: Option<Side>,
+    pub weather: Option<Weather>,
     first: Side,
     pub awaiting_stage: bool,
     pub winner: Option<Side>,
@@ -127,6 +136,11 @@ fn note(value: &str) -> Result<(), &'static str> {
 impl Game {
     pub fn new(setup: Setup) -> Result<Self, &'static str> {
         note(&setup.name)?;
+        if setup.scenario.is_some()
+            && (setup.calendar != Calendar::new(1, 1)? || setup.mode.is_none())
+        {
+            return Err("Italian scenarios require a rules mode and start at turn 1, stage 1.");
+        }
         let mut ids = BTreeSet::new();
         if setup.pieces.len() > 2000
             || setup.pieces.iter().any(|p| {
@@ -147,18 +161,20 @@ impl Game {
         }
         let mut seed = [0; 32];
         seed[..4].copy_from_slice(&setup.seed.to_le_bytes());
-        Ok(Self {
+        let mut game = Self {
             pieces: setup.pieces.clone(),
             calendar: setup.calendar,
             active: setup.first,
+            initiative: setup.scenario.map(|_| Side::Axis),
+            weather: None,
             first: setup.first,
             awaiting_stage: false,
             winner: None,
             result: None,
-            log: vec![format!(
-                "{} — rulebook hot-seat; player deployment, no automatic scenario certification.",
-                setup.name
-            )],
+            log: vec![match setup.scenario {
+                Some(s) => format!("{} · §60.6 Italy has initiative for turn 1. {} acts first.", s.title(), side_name(setup.first)),
+                None => format!("{} — rulebook hot-seat; player deployment, no automatic scenario certification.", setup.name),
+            }],
             rng: RngState {
                 seed,
                 word_position: 0,
@@ -168,7 +184,58 @@ impl Game {
                 setup,
                 orders: Vec::new(),
             },
-        })
+        };
+        if game.scenario().is_some() {
+            let report = game.roll_weather()?;
+            game.log.push(report);
+        }
+        Ok(game)
+    }
+
+    pub fn scenario(&self) -> Option<italy::Scenario> {
+        self.save.setup.scenario
+    }
+
+    fn roll_weather(&mut self) -> Result<String, &'static str> {
+        let mut rng = RecordedRng::new(&self.rng);
+        let weather = weather::determine(self.calendar, &mut rng)?;
+        self.rng = rng.state().clone();
+        let report = weather.summary();
+        self.weather = Some(weather);
+        Ok(report)
+    }
+
+    fn die(&mut self) -> Result<u8, &'static str> {
+        let mut rng = RecordedRng::new(&self.rng);
+        let roll = rng
+            .bounded(NonZeroU32::new(6).unwrap())
+            .map_err(|_| "Dice stream exhausted.")?;
+        self.rng = rng.state().clone();
+        Ok(roll as u8 + 1)
+    }
+
+    // §60 ends before the German intervention. Roll once per new week before
+    // the winner declares who goes first, never on opening or closing a dialog.
+    fn italian_initiative(&mut self) -> Result<String, &'static str> {
+        let ratings = InitiativeRatings {
+            axis: 1,
+            commonwealth: 3,
+        };
+        let mut report = format!("Turn {} initiative: ", self.calendar.game_turn() + 1);
+        loop {
+            let a = self.die()?;
+            let c = self.die()?;
+            report.push_str(&format!("Italy {a}+1 vs Commonwealth {c}+3. "));
+            if let Some(side) = ratings
+                .winner(a, c)
+                .map_err(|_| "Invalid initiative dice.")?
+            {
+                self.initiative = Some(side);
+                report.push_str(&format!("{} chooses the order.", side_name(side)));
+                return Ok(report);
+            }
+            report.push_str("Tie; reroll. ");
+        }
     }
 
     pub fn name(&self) -> &str {
@@ -291,20 +358,25 @@ impl Game {
                     "Counter {id}: supply ledger updated by player adjudication: {reason}"
                 ))
             }
-            Order::DigIn { id, note: reason } => {
+            Order::DigIn {
+                id,
+                delta,
+                note: reason,
+            } => {
                 note(reason)?;
+                let section = self.own(*id)?.hex.section();
+                if self.weather.as_ref().is_some_and(|w| {
+                    !w.construction_allowed(section) && !(*delta && w.delta_exception(section))
+                }) {
+                    return Err("Storms prevent construction in this section (§29).");
+                }
                 self.own(*id)?.dug_in = true;
                 Ok(format!(
                     "Counter {id}: construction recorded; no automatic combat modifier. {reason}"
                 ))
             }
             Order::Roll {} => {
-                let mut rng = RecordedRng::new(&self.rng);
-                let roll = rng
-                    .bounded(NonZeroU32::new(6).unwrap())
-                    .map_err(|_| "Dice stream exhausted.")?
-                    + 1;
-                self.rng = rng.state().clone();
+                let roll = self.die()?;
                 Ok(format!(
                     "D6 = {roll} (recorded ChaCha8 roll; no automatic combat resolution)."
                 ))
@@ -315,6 +387,15 @@ impl Game {
                     self.active = other(self.active);
                 } else {
                     self.awaiting_stage = true;
+                    if self.scenario().is_some()
+                        && self.calendar.operations_stage() == 3
+                        && !self.ready_to_score()
+                    {
+                        return Ok(format!(
+                            "Player portion completed: {reason}. {}",
+                            self.italian_initiative()?
+                        ));
+                    }
                 }
                 Ok(format!(
                     "Player portion completed; phases adjudicated: {reason}"
@@ -328,6 +409,9 @@ impl Game {
                 if !self.awaiting_stage {
                     return Err("Both players must finish before advancing the stage.");
                 }
+                if self.ready_to_score() {
+                    return Err("The final stage has ended. Record the result.");
+                }
                 self.calendar = self
                     .calendar
                     .next_operations_stage()
@@ -335,6 +419,15 @@ impl Game {
                 self.first = *first;
                 self.active = *first;
                 self.awaiting_stage = false;
+                if self.scenario().is_some() {
+                    return Ok(format!(
+                        "Turn {} stage {} · {} first. {} {reason}",
+                        self.calendar.game_turn(),
+                        self.calendar.operations_stage(),
+                        side_name(*first),
+                        self.roll_weather()?
+                    ));
+                }
                 Ok(format!("Next stage begins, {} first. Player-adjudicated initiative and preliminary phases: {reason}", side_name(*first)))
             }
             Order::Campaign {

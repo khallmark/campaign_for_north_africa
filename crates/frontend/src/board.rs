@@ -183,6 +183,13 @@ impl Board {
         }
         if action.starts_with("play-") {
             self.play_action(&action);
+            if matches!(action.as_str(), "play-graziani" | "play-italy") && self.modal.is_none() {
+                return self
+                    .counters
+                    .first()
+                    .and_then(|c| c.hex)
+                    .map(geometry::center);
+            }
             if action == "play-move" && self.modal.is_none() {
                 return self.selected().and_then(|c| c.hex).map(geometry::center);
             }

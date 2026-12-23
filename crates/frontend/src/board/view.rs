@@ -16,9 +16,13 @@ fn action(name: &str, label: &str, symbol: &str, unavailable: bool) -> String {
 
 pub(super) fn top(b: &Board) -> String {
     format!(
-        r#"<button class="calendar-chip" data-action="calendar" aria-label="Open campaign calendar"><span>{}</span><small>Week / turn {} of 111 <i>·</i> Stage {} of 3 <i>·</i> {}</small></button><nav class="board-tools" aria-label="Campaign tools"><button data-action="play">Play / Save</button>{}{}{}{}{}</nav>"#,
+        r#"<button class="calendar-chip" data-action="calendar" aria-label="Open campaign calendar"><span>{}</span><small>Week / turn {} of {} <i>·</i> Stage {} of 3 <i>·</i> {}</small></button><nav class="board-tools" aria-label="Campaign tools"><button data-action="play">Play / Save</button>{}{}{}{}{}</nav>"#,
         calendar::label(b.turn),
         b.turn,
+        b.game
+            .as_ref()
+            .and_then(|g| g.scenario())
+            .map_or(111, |s| s.last_turn()),
         b.stage,
         b.game
             .as_ref()
@@ -62,7 +66,19 @@ fn portrait(b: &Board, c: &Counter) -> String {
 }
 
 pub(super) fn roster(b: &Board) -> String {
-    let rows: String = b.counters.iter().map(|c| {
+    let mut units: Vec<_> = b.counters.iter().collect();
+    if let Some(game) = b.game.as_ref().filter(|g| g.scenario().is_some()) {
+        let selected = b.selected().and_then(|c| c.hex);
+        units.sort_by_key(|c| {
+            (
+                c.hex.is_none(),
+                selected.is_some() && c.hex != selected,
+                b.play_piece(c.id).unwrap().side != game.active,
+                c.hex,
+            )
+        });
+    }
+    let rows: String = units.into_iter().map(|c| {
         let identity = b.inventory.find(&c.identity).unwrap();
         let position = b.play_piece(c.id).map(|p| format!("{} · {}{}", p.hex, cna_sim::tabletop::side_name(p.side), if p.eliminated { " · Eliminated" } else { "" }))
             .unwrap_or_else(|| c.hex.map(|h| format!("{h} · Planning counter")).unwrap_or("Awaiting placement".into()));
@@ -85,6 +101,16 @@ pub(super) fn roster(b: &Board) -> String {
 
 pub(super) fn detail(b: &Board) -> String {
     let Some(c) = b.selected() else {
+        if let Some(game) = &b.game {
+            if let Some(scenario) = game.scenario() {
+                return format!(
+                    r#"<div class="panel-empty"><h2>{}</h2><p>{}</p><p>{}</p><button data-action="play">Scenario briefing</button></div>"#,
+                    scenario.title(),
+                    play::status(game),
+                    game.weather.as_ref().unwrap().summary()
+                );
+            }
+        }
         return format!(
             r#"<div class="panel-empty empty-unit">{}<h2>Select a unit</h2><p>Choose a counter on the map or in the order of battle.</p><p>Historical positions and an official simulation are not loaded.</p></div>"#,
             icon("flag")
@@ -121,7 +147,21 @@ pub(super) fn detail(b: &Board) -> String {
 
 pub(super) fn counters(b: &Board, viewport: Viewport) -> String {
     let [width, height] = viewport.css_size();
+    let mut stacks = std::collections::BTreeMap::new();
+    if b.game.as_ref().is_some_and(|g| g.scenario().is_some()) {
+        for c in &b.counters {
+            if let Some(hex) = c.hex {
+                let (top, count) = stacks.entry(hex).or_insert((c.id, 0));
+                *count += 1;
+                if Some(c.id) == b.selected {
+                    *top = c.id;
+                }
+            }
+        }
+    }
     b.counters.iter().filter_map(|c| {
+        let stack = stacks.get(&c.hex?);
+        if stack.is_some_and(|(top, _)| *top != c.id) { return None; }
         let point = geometry::center(c.hex?);
         let p = viewport.to_screen(point);
         // Hide offscreen counters rather than pinning their actions to an unrelated map position.
@@ -142,7 +182,11 @@ pub(super) fn counters(b: &Board, viewport: Viewport) -> String {
                 action("resupply", "Resupply — requires an active simulation", "box", true),
                 action("remove-counter", "Remove planning counter", "close", false))
         } else { String::new() };
-        Some(format!(r#"<div class="board-counter {}" style="left:{}px;top:{}px" data-board-x="{}" data-board-y="{}"><button class="counter-marker" data-counter="{}" aria-label="Select {} {} counter" aria-pressed="{selected}">{}<span>{}</span></button>{actions}</div>"#, if selected { "selected" } else { "" }, p.x, p.y, point.x, point.y, c.id, escape(&identity.name), if b.game.is_some() { "game" } else { "planning" }, portrait(b,c), c.id))
+        let (class, badge) = match stack {
+            Some((_, count)) => (format!("force {}", identity.side), format!("×{count}")),
+            None => (String::new(), c.id.to_string()),
+        };
+        Some(format!(r#"<div class="board-counter {class} {}" style="left:{}px;top:{}px" data-board-x="{}" data-board-y="{}"><button class="counter-marker" data-counter="{}" aria-label="Select {} {} counter" aria-pressed="{selected}">{}<span>{badge}</span></button>{actions}</div>"#, if selected { "selected" } else { "" }, p.x, p.y, point.x, point.y, c.id, escape(&identity.name), if b.game.is_some() { "game" } else { "planning" }, portrait(b,c)))
     }).collect()
 }
 

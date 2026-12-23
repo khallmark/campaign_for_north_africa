@@ -1,9 +1,37 @@
-use super::{document, field, input, note_field, Game, HtmlSelectElement, JsCast, Side};
+use super::{
+    document, field, input, note_field, selection, side_name, submit, Game, HtmlInputElement,
+    JsCast, Scenario, Side,
+};
 use cna_sim::tabletop::campaign::{Claim, Scorecard, OBJECTIVES};
 
 pub(super) fn summary(game: &Game) -> String {
     if let Some(result) = &game.result {
         format!("<p>{}</p>", result.detail)
+    } else if let Some(s) = game.scenario().filter(|_| !game.finished()) {
+        let weather = game.weather.as_ref().unwrap().summary();
+        let fleet = if game.calendar.game_turn() == 1 {
+            "Fire only. Movement starts in week 2."
+        } else {
+            "Movement and fire available."
+        };
+        let action = if game.ready_to_score() {
+            r#"<button class="primary" data-action="victory">Score objectives</button>"#.to_owned()
+        } else {
+            format!(
+                "{} chooses the order for {}.",
+                side_name(game.initiative.unwrap()),
+                if game.awaiting_stage {
+                    "the next stage"
+                } else {
+                    "this stage"
+                }
+            )
+        };
+        let objectives = match s {
+            Scenario::Graziani => "Italy: hold Alexandria or Cairo for strategic victory, Mersa Matruh and Siwa for decisive, or Sidi Barrani, Sollum, Fort Maddalena and Giarabub for tactical. Commonwealth: hold Tobruk for strategic, Bardia, Fort Maddalena, Sidi Omar, Sollum and Siwa for decisive, or Sollum, Halfaya Pass and Siwa for tactical.",
+            Scenario::ItalianCampaign => "Score supplied territory. The higher total wins. If no Italian combat unit can trace supply on the map, the Commonwealth wins a strategic victory.",
+        };
+        format!("<p>{weather}</p><p>{action}</p><details><summary>Objectives and starting forces · {} weeks</summary><p>{objectives}</p><p>{}</p><p>Commonwealth fleet at setup: 1 battleship, 3 cruisers, 7 destroyers. {fleet} Supply bases: Cairo and Alexandria (§60.44).</p><p>{}</p></details>", s.last_turn(), s.guidance(), crate::view::escape(super::deployment::NOTES))
     } else if game.ready_to_score() {
         r#"<button class="primary" data-action="victory">Score campaign</button>"#.into()
     } else if !game.finished() && (game.delta_eligible() || game.calendar.game_turn() >= 35) {
@@ -14,6 +42,23 @@ pub(super) fn summary(game: &Game) -> String {
 }
 
 pub(super) fn panel(game: &Game) -> String {
+    if let Some(s) = game.scenario() {
+        let mut html = format!(
+            "<h2>{} · Final objectives</h2><p>{}</p><div class=\"score-grid\">",
+            s.title(),
+            s.guidance()
+        );
+        for (i, name) in s.objectives().iter().enumerate() {
+            html.push_str(&format!(r#"<label>{name}<select id="occupation-{i}" aria-label="{name}"><option value="">Neither qualifies</option><option value="axis">Italy</option><option value="commonwealth">Commonwealth</option></select></label>"#));
+        }
+        html.push_str("</div>");
+        if s == Scenario::ItalianCampaign {
+            html.push_str(r#"<label><input type="checkbox" id="isolated">No Italian combat unit can trace supply on the map</label>"#);
+        }
+        html.push_str(note_field());
+        html.push_str(&submit("play-objectives", "Record final result"));
+        return html;
+    }
     let mut html = String::from("<h2>Campaign victory</h2><p>Section 64 · Both players must verify the conditions against the map and ledgers. Check the immediate victories first. Recording a result ends play.</p>");
     if game.delta_eligible() {
         html.push_str(r#"<details><summary>§64.71 · Axis holds the Delta</summary><p>Axis occupied every hex of Alexandria and Cairo for the whole turn. Every occupying unit traces to a dump supplied from Tobruk or Tripoli within 90 truck MP.</p><label>Longest qualifying route (truck MP)<input id="delta-route" inputmode="numeric"></label><button data-action="play-delta">Confirm Axis victory</button></details>"#);
@@ -43,7 +88,20 @@ pub(super) fn panel(game: &Game) -> String {
     html
 }
 
-pub(super) fn claim(action: &str) -> Result<Claim, &'static str> {
+pub(super) fn claim(action: &str, game: &Game) -> Result<Claim, &'static str> {
+    let owner = |i: usize| match selection(&format!("occupation-{i}")).as_str() {
+        "axis" => Some(Side::Axis),
+        "commonwealth" => Some(Side::Commonwealth),
+        _ => None,
+    };
+    if let Some(s) = game.scenario() {
+        return Ok(Claim::Italy {
+            occupation: (0..s.objectives().len()).map(owner).collect(),
+            isolated: document()
+                .get_element_by_id("isolated")
+                .is_some_and(|e| e.unchecked_into::<HtmlInputElement>().checked()),
+        });
+    }
     let number = |id| {
         input(id)
             .trim()
@@ -79,17 +137,7 @@ pub(super) fn claim(action: &str) -> Result<Claim, &'static str> {
                     })
                     .collect::<Result<_, _>>()?;
             }
-            for (i, owner) in card.occupation.iter_mut().enumerate() {
-                let select: HtmlSelectElement = document()
-                    .get_element_by_id(&format!("occupation-{i}"))
-                    .unwrap()
-                    .unchecked_into();
-                *owner = match select.value().as_str() {
-                    "axis" => Some(Side::Axis),
-                    "commonwealth" => Some(Side::Commonwealth),
-                    _ => None,
-                };
-            }
+            card.occupation = std::array::from_fn(owner);
             Ok(Claim::Points(card))
         }
     }

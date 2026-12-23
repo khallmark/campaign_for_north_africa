@@ -30,9 +30,17 @@ pub struct Scorecard {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Claim {
-    Delta { longest_route: u32 },
-    AxisCutOff { shortest_route: Option<u32> },
+    Delta {
+        longest_route: u32,
+    },
+    AxisCutOff {
+        shortest_route: Option<u32>,
+    },
     Points(Scorecard),
+    Italy {
+        occupation: Vec<Option<Side>>,
+        isolated: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -106,18 +114,36 @@ impl Game {
     }
 
     pub fn ready_to_score(&self) -> bool {
-        !self.finished() && self.awaiting_stage && self.calendar.next_operations_stage().is_none()
+        !self.finished()
+            && self.awaiting_stage
+            && self.calendar.operations_stage() == 3
+            && self.calendar.game_turn() == self.scenario().map_or(111, |s| s.last_turn())
     }
 
     pub fn delta_eligible(&self) -> bool {
         let start = self.save.setup.calendar;
-        self.awaiting_stage
+        self.scenario().is_none()
+            && self.awaiting_stage
             && self.calendar.operations_stage() == 3
             && (start.game_turn() < self.calendar.game_turn() || start.operations_stage() == 1)
     }
 
     pub(super) fn resolve(&self, claim: &Claim) -> Result<ResultSummary, &'static str> {
+        if let Some(scenario) = self.scenario() {
+            let Claim::Italy {
+                occupation,
+                isolated,
+            } = claim
+            else {
+                return Err("Use the Italian scenario objectives, not campaign victory.");
+            };
+            if !self.ready_to_score() {
+                return Err("Complete both portions of the last scenario stage first.");
+            }
+            return scenario.resolve(occupation, *isolated);
+        }
         match claim {
+            Claim::Italy { .. } => Err("This game is not an Italian scenario."),
             Claim::Delta { longest_route } if self.delta_eligible() && *longest_route <= 90 => Ok(ResultSummary {
                 winner: Some(Side::Axis), title: "Axis victory".into(), detail: format!("§64.71 · Alexandria and Cairo held for one full turn. Longest supply route: {longest_route} truck MP.")
             }),

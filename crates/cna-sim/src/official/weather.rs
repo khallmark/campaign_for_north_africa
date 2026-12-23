@@ -22,6 +22,10 @@ pub struct Weather {
 }
 
 impl Weather {
+    pub fn is_hot(&self) -> bool {
+        self.condition == Condition::Hot
+    }
+
     fn storm_sections(&self) -> &'static [MapSection] {
         use MapSection::{A, B, C, D, E};
         match self.location {

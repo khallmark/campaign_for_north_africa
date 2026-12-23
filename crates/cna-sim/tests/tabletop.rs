@@ -36,6 +36,7 @@ fn movement_charges_started_groups_once_and_rechecks_the_saved_mode() {
             cp: ToePoints::new(11, 2).unwrap().0,
             toe: ToePoints::new(3, 2).unwrap(),
             rate: FuelPoints::whole(4),
+            from_dump: false,
         }),
         note: "Motorized column".into(),
     };
@@ -49,6 +50,79 @@ fn movement_charges_started_groups_once_and_rechecks_the_saved_mode() {
         Game::load(&save.to_string()).unwrap_err(),
         "§49 requires detailed logistics."
     );
+}
+
+#[test]
+fn dumps_follow_the_origin_side_weather_and_week_not_the_destination() {
+    use cna_sim::{
+        official::state::{Mode, ToePoints},
+        tabletop::{italy::Scenario, MovementFuel},
+    };
+    let mut pieces = game().pieces;
+    pieces[0].hex = "C4321".parse().unwrap();
+    let mut g = Game::new(Setup {
+        name: "Dump".into(),
+        mode: Some(Mode::Detailed),
+        scenario: Some(Scenario::Graziani),
+        calendar: Calendar::new(1, 1).unwrap(),
+        first: Side::Axis,
+        seed: 2026,
+        pieces,
+    })
+    .unwrap();
+    let drive = |to: &str, rate| Order::Move {
+        id: 1,
+        to: to.parse().unwrap(),
+        fuel: None,
+        movement: Some(MovementFuel {
+            cp: ToePoints::whole(1).0,
+            toe: ToePoints::whole(1),
+            rate: FuelPoints::whole(rate),
+            from_dump: true,
+        }),
+        note: "From local dump".into(),
+    };
+    let initial = g.clone();
+    assert!(g.apply(drive("C4131", 1001)).is_err());
+    assert_eq!(g, initial);
+    g.apply(drive("C4131", 4)).unwrap();
+    assert!(g.apply(drive("C4321", 4)).is_err());
+    let mut axis = 996;
+    let mut allied = 500;
+    for stage in 1..=3 {
+        if g.weather.as_ref().unwrap().is_hot() {
+            axis -= axis / 20;
+            allied -= allied / 20;
+        }
+        for portion in 1..=2 {
+            g.apply(Order::EndTurn {
+                note: "Done".into(),
+            })
+            .unwrap();
+            if stage == 3 && portion == 2 {
+                axis -= axis * 6 / 100;
+                allied -= allied * 9 / 100;
+            }
+            for (hex, stock) in [("C4321", axis), ("C4131", allied)] {
+                assert_eq!(
+                    g.dumps
+                        .iter()
+                        .find(|d| d.hex.to_string() == hex)
+                        .unwrap()
+                        .fuel,
+                    FuelPoints::whole(stock)
+                );
+            }
+        }
+        if stage < 3 {
+            g.apply(Order::BeginStage {
+                first: Side::Axis,
+                note: "Ready".into(),
+            })
+            .unwrap();
+        }
+    }
+    assert_eq!(Game::load(&g.save()).unwrap(), g);
 }
 
 fn starting(turn: u16, stage: u8) -> Game {

@@ -4,7 +4,16 @@
 
 ## Rulebook hot-seat play
 
-Use **Reinforcements** to place counters for both sides, set the starting calendar,
+On an empty board choose **Play / Save** for Graziani’s Offensive (6 weeks) or
+The Italian Campaign (20 weeks). Both start with 206 fixed ground counters.
+Italy chooses who goes first. Later weeks roll initiative, and each stage rolls
+weather. Review the briefing for forces and supplies still tracked by hand.
+In detailed logistics, **Move** calculates motorized fuel from segment CP, TOE
+and rate. Use the counter ledger or a friendly fixed dump in the starting hex.
+**Play / Save → Fixed fuel dumps** shows balances after movement, heat and
+weekly losses. Players still resolve captures and other changes off-board.
+
+For a custom game use **Reinforcements** to place counters for both sides, set the starting calendar,
 then open **Play / Save**. Name the operation and choose the first player after
 adjudicating setup and initiative from the rulebook. This is local, open-information
 play for two people sharing a browser, not an AI opponent or certified simulation.

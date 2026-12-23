@@ -38,6 +38,27 @@ async function startGame(page: Page, firstPlayer = 'axis', finalStage = false) {
   return errors;
 }
 
+test('a Bardia departure spends shared fuel without a unit ledger', async ({ page }) => {
+  await page.goto('/');
+  const play = page.getByRole('button', { name: 'Play / Save', exact: true });
+  await play.click();
+  await page.getByRole('button', { name: /Graziani/ }).click();
+  await page.locator('#board-roster [data-counter]').filter({ hasText: 'C4321' }).first().click();
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await page.getByLabel('Destination hex').fill('C4221');
+  await page.getByLabel(/Draw from Bardia dump/).check();
+  await page.getByLabel('Movement CP').fill('12');
+  await page.getByLabel('Moving TOE').fill('1');
+  await page.getByLabel('Fuel rate per TOE').fill('4');
+  await note(page, 'Departure from Bardia');
+  await page.getByRole('button', { name: 'Record order', exact: true }).click();
+  await expect(page.locator('#board-detail')).toContainText('C4221');
+  await page.reload();
+  await play.click();
+  await page.getByText('Fixed fuel dumps', { exact: true }).click();
+  await expect(page.getByText('Axis · Bardia C4321 · 988 fuel', { exact: true })).toBeVisible();
+});
+
 test('Italian Campaign applies the previewed segment cost once across reload', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Play / Save', exact: true }).click();

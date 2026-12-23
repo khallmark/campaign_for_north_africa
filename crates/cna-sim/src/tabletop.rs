@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, num::NonZeroU32};
 
 pub mod campaign;
+pub mod dumps;
 pub mod italy;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -48,6 +49,8 @@ pub struct MovementFuel {
     pub cp: crate::contract::route::Points,
     pub toe: ToePoints,
     pub rate: FuelPoints,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_dump: bool,
 }
 
 impl MovementFuel {
@@ -128,12 +131,21 @@ pub struct Game {
     pub active: Side,
     pub initiative: Option<Side>,
     pub weather: Option<Weather>,
+    pub dumps: Vec<dumps::Dump>,
     first: Side,
     pub awaiting_stage: bool,
     pub winner: Option<Side>,
     pub result: Option<campaign::ResultSummary>,
     pub log: Vec<String>,
     rng: RngState,
+}
+
+pub fn quantity(p: crate::contract::route::Points) -> String {
+    if p.denominator.get() == 1 {
+        p.numerator.to_string()
+    } else {
+        format!("{}/{}", p.numerator, p.denominator)
+    }
 }
 
 pub fn side_name(side: Side) -> &'static str {
@@ -192,6 +204,7 @@ impl Game {
             active: setup.first,
             initiative: setup.scenario.map(|_| Side::Axis),
             weather: None,
+            dumps: Vec::new(),
             first: setup.first,
             awaiting_stage: false,
             winner: None,
@@ -211,6 +224,9 @@ impl Game {
             },
         };
         if game.scenario().is_some() {
+            if game.detailed_logistics() {
+                game.dumps = dumps::initial();
+            }
             let report = game.roll_weather()?;
             game.log.push(report);
         }
@@ -225,7 +241,10 @@ impl Game {
         let mut rng = RecordedRng::new(&self.rng);
         let weather = weather::determine(self.calendar, &mut rng)?;
         self.rng = rng.state().clone();
-        let report = weather.summary();
+        let mut report = weather.summary();
+        if weather.is_hot() {
+            report.push_str(&self.evaporate_dumps(fuel::LossPeriod::HotWeather)?);
+        }
         self.weather = Some(weather);
         Ok(report)
     }
@@ -348,24 +367,37 @@ impl Game {
                 if !geometry::contains_hex(*to) {
                     return Err("Destination is outside mapped section geometry.");
                 }
-                let piece = self.own(*id)?;
-                if piece.hex == *to {
+                let from = self.own(*id)?.hex;
+                if from == *to {
                     return Err("Choose a different destination.");
                 }
+                let mut source = "unit ledger";
                 if let Some(cost) = cost {
-                    let supplies = piece
-                        .supplies
-                        .as_mut()
-                        .ok_or("Record starting supplies before debiting fuel.")?;
-                    fuel::draw(&mut supplies.fuel, cost)
+                    let stock = if movement.is_some_and(|m| m.from_dump) {
+                        let dump = self
+                            .dumps
+                            .iter_mut()
+                            .find(|d| d.side == self.active && d.hex == from)
+                            .ok_or("No friendly fuel dump in the starting hex.")?;
+                        source = dump.name;
+                        &mut dump.fuel
+                    } else {
+                        &mut self
+                            .own(*id)?
+                            .supplies
+                            .as_mut()
+                            .ok_or("Record starting supplies before debiting fuel.")?
+                            .fuel
+                    };
+                    fuel::draw(stock, cost)
                         .map_err(|_| "Insufficient fuel for this adjudicated move.")?;
                 }
-                let from = piece.hex;
+                let piece = self.own(*id)?;
                 piece.hex = *to;
                 piece.dug_in = false;
                 let debit = match (movement, cost) {
                     (Some(_), Some(FuelPoints(p))) => {
-                        format!("§49.13: debited {}/{} fuel. ", p.numerator, p.denominator)
+                        format!("§49.13: debited {} fuel from {source}. ", quantity(p))
                     }
                     _ => String::new(),
                 };
@@ -436,13 +468,15 @@ impl Game {
                     self.active = other(self.active);
                 } else {
                     self.awaiting_stage = true;
-                    if self.scenario().is_some()
-                        && self.calendar.operations_stage() == 3
-                        && !self.ready_to_score()
-                    {
-                        return Ok(format!(
-                            "Player portion completed: {reason}. {}",
+                    if self.scenario().is_some() && self.calendar.operations_stage() == 3 {
+                        let losses = self.evaporate_dumps(fuel::LossPeriod::Weekly)?;
+                        let initiative = if self.ready_to_score() {
+                            String::new()
+                        } else {
                             self.italian_initiative()?
+                        };
+                        return Ok(format!(
+                            "Player portion completed: {reason}.{losses} {initiative}"
                         ));
                     }
                 }

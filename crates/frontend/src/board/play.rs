@@ -8,7 +8,7 @@ use cna_sim::{
         AmmunitionPoints, Calendar, FuelPoints, Mode, Side, StoresPoints, Supplies, ToePoints,
         WaterPoints,
     },
-    tabletop::{italy::Scenario, side_name, Game, MovementFuel, Order, Piece, Setup},
+    tabletop::{italy::Scenario, quantity, side_name, Game, MovementFuel, Order, Piece, Setup},
 };
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlInputElement, HtmlSelectElement, HtmlTextAreaElement};
@@ -66,13 +66,6 @@ fn points(value: &str) -> Result<Points, &'static str> {
         denominator: d.parse().map_err(|_| error)?,
     })
 }
-fn quantity(p: Points) -> String {
-    if p.denominator.get() == 1 {
-        p.numerator.to_string()
-    } else {
-        format!("{}/{}", p.numerator, p.denominator)
-    }
-}
 fn field(id: &str, label: &str, value: &str) -> String {
     format!(
         r#"<label>{label}<input id="{id}" value="{}" /></label>"#,
@@ -84,7 +77,10 @@ fn movement() -> Result<Option<MovementFuel>, &'static str> {
         return Ok(None);
     }
     let terms = ["drive-cp", "drive-toe", "drive-rate"].map(input);
-    if terms.iter().all(|v| v.trim().is_empty()) {
+    let from_dump = document()
+        .get_element_by_id("drive-dump")
+        .is_some_and(|e| e.unchecked_into::<HtmlInputElement>().checked());
+    if !from_dump && terms.iter().all(|v| v.trim().is_empty()) {
         return Ok(None);
     }
     if terms.iter().any(|v| v.trim().is_empty()) {
@@ -94,6 +90,7 @@ fn movement() -> Result<Option<MovementFuel>, &'static str> {
         cp: points(&terms[0])?,
         toe: ToePoints(points(&terms[1])?),
         rate: FuelPoints(points(&terms[2])?),
+        from_dump,
     }))
 }
 
@@ -440,6 +437,26 @@ pub(super) fn detail(piece: &Piece) -> String {
     )
 }
 
+fn dump_report(game: &Game) -> String {
+    if game.dumps.is_empty() {
+        return String::new();
+    }
+    let rows: String = game
+        .dumps
+        .iter()
+        .map(|d| {
+            format!(
+                "<li>{} · {} {} · {} fuel</li>",
+                side_name(d.side),
+                d.name,
+                d.hex,
+                quantity(d.fuel.0)
+            )
+        })
+        .collect();
+    format!("<details><summary>Fixed fuel dumps</summary><p>Use Move in a friendly dump hex to spend its fuel. Weekly and hot-weather losses are automatic here. Track captures, other supplies and mobile stocks separately.</p><ul>{rows}</ul></details>")
+}
+
 pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
     let body = if name == "play" {
         if let Some(game) = &b.game {
@@ -470,7 +487,7 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
                         .find(|(mode, _)| Some(*mode) == game.mode())
                         .map_or("Legacy save: mode unspecified", |(_, label)| *label)
                 ),
-                victory::summary(game),
+                format_args!("{}{}", victory::summary(game), dump_report(game)),
                 escape(&game.save()),
                 submit("play-import", "Replace with imported game")
             )
@@ -509,8 +526,9 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
         let fields = match name {
             "play-move" => {
                 let calculation = if b.game.as_ref().unwrap().detailed_logistics() {
+                    let dump = b.game.as_ref().unwrap().local_dump(piece.hex).map(|d| format!(r#"<label><input type="checkbox" id="drive-dump">Draw from {} dump instead of unit ledger ({} fuel available)</label>"#, d.name, quantity(d.fuel.0))).unwrap_or_default();
                     format!(
-                        r#"<h3>Motorized movement · §49.13</h3><p>Enter one complete segment. Each started group of five CP costs the full rate per TOE. Use these fields or a manual cost, never both.</p><div class="score-grid">{}{}{}</div><output id="drive-preview" class="play-summary"></output>"#,
+                        r#"<h3>Motorized movement · §49.13</h3><p>Enter one complete segment. Each started group of five CP costs the full rate per TOE. Use these fields or a manual cost, never both.</p>{dump}<div class="score-grid">{}{}{}</div><output id="drive-preview" class="play-summary"></output>"#,
                         field("drive-cp", "Movement CP", ""),
                         field("drive-toe", "Moving TOE", ""),
                         field("drive-rate", "Fuel rate per TOE", "")

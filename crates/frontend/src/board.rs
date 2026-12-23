@@ -209,6 +209,7 @@ impl Board {
                 "concede" => Some("play-concede"),
                 "march" => Some("play-march"),
                 "barrage" => Some("play-barrage"),
+                "armor" => Some("play-armor"),
                 "move-counter" => Some("play-move"),
                 "attack" => Some("play-combat"),
                 "resupply" => Some("play-supplies"),
@@ -218,7 +219,13 @@ impl Board {
             if let Some(dialog) = dialog {
                 if matches!(
                     action.as_str(),
-                    "move-counter" | "attack" | "resupply" | "digin" | "march" | "barrage"
+                    "move-counter"
+                        | "attack"
+                        | "resupply"
+                        | "digin"
+                        | "march"
+                        | "barrage"
+                        | "armor"
                 ) && !self.selected.is_some_and(|id| self.can_order(id))
                 {
                     self.message =
@@ -597,7 +604,9 @@ pub fn mount() -> Result<(), JsValue> {
         BOARD.with(|b| {
             let b = b.borrow();
             if event.type_() == "input"
-                && (target.id().starts_with("route-") || target.id().starts_with("salvo-"))
+                && (target.id().starts_with("route-")
+                    || target.id().starts_with("salvo-")
+                    || target.id() == "armor-target")
             {
                 play::orders::preview(&b);
             }

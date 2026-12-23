@@ -156,6 +156,29 @@ test('Italian scenarios deploy fixed forces and score only after the last portio
   await expect(page.locator('.calendar-chip')).toContainText('Commonwealth strategic victory');
 });
 
+test('anti-armor fire applies both volleys even when the first destroys the defender', async ({ page }) => {
+  await startGame(page);
+  await page.locator('[data-action=play]').click();
+  await page.getByText('Save / replace this game', { exact: true }).click();
+  const json = page.getByLabel('Session JSON');
+  const save = JSON.parse(await json.inputValue());
+  save.setup.pieces[0].hex = 'C4021';
+  save.setup.pieces[1].hex = 'C4020';
+  await json.fill(JSON.stringify(save));
+  await page.getByRole('button', { name: 'Replace with imported game' }).click();
+  await page.locator('#board-roster [data-counter="2"]').click();
+  await page.locator('[data-action=armor]').click();
+  for (const side of ['a', 'd']) {
+    await page.locator(`#armor-${side}-toe`).fill('10');
+    await page.locator(`#armor-${side}-rating`).fill('16');
+    await page.locator(`#armor-${side}-protection`).fill('2');
+  }
+  await page.locator('[data-action=play-armor]').click();
+  await expect(page.locator('#board-message')).toContainText('#1 lost 10 TOE; 0 left. #2 lost 10 TOE; 0 left.');
+  await page.reload();
+  await expect(page.locator('#board-roster [data-counter]').filter({ hasText: /eliminated/i })).toHaveCount(2);
+});
+
 test('combat uses one target total and replays strength with the setup mode', async ({ page }) => {
   const errors = await startGame(page, 'commonwealth');
   await page.locator('#board-roster [data-counter="1"]').click();

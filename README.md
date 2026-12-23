@@ -28,8 +28,11 @@ for mixed terrain, section seams, storms on map E and other special cases.
 Choose **Barrage** for one adjacent artillery attack. Confirm eligibility,
 ammunition, simultaneous fire, strength and terrain shifts. The game rolls
 the §12.6 table, applies TOE losses, pins and eliminations, and reports truck
-losses for manual assignment. **End combat segment** clears pins and allows
-movement again. Use **Combat result** for other attacks. Whole-counter eliminations leave the map;
+losses for manual assignment. After barrages, **Anti-armor** resolves a duel
+between two adjacent tank units. Both fire at full committed strength before
+the game applies damage against armor protection. Track wrecks separately.
+**End combat segment** clears pins and allows movement again. Use **Combat
+result** for mixed forces, halftracks and other attacks. Whole-counter eliminations leave the map;
 exact fuel costs debit the entered ledger and reject insufficient stock. Unknown
 supplies stay unknown. Dice use the recorded ChaCha8 stream and public setup seed.
 Both players complete their portion before the next stage can begin. Preliminary

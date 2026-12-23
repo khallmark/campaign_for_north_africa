@@ -335,6 +335,7 @@ impl Board {
                 salvo: orders::salvo(self)?,
                 note: "Single salvo resolved.".into(),
             },
+            "play-armor" => orders::armor(self)?,
             "play-end-combat" => Order::EndCombat {},
             "play-roll" => Order::Roll {},
             "play-concede" => Order::Concede {},
@@ -536,7 +537,7 @@ pub(super) fn dialog(b: &Board, name: &str) -> (&'static str, String) {
                 field("play-seed", "Dice seed", "2026")
             )
         }
-    } else if name == "play-march" || name == "play-barrage" {
+    } else if matches!(name, "play-march" | "play-barrage" | "play-armor") {
         orders::panel(b, name)
     } else if name == "play-victory" {
         victory::panel(b.game.as_ref().unwrap())

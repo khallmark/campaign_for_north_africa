@@ -11,8 +11,12 @@ use crate::official::{
 };
 use cna_map::{geometry, hex::HexId};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, num::NonZeroU32};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroU32,
+};
 
+pub mod armor;
 pub mod barrage;
 pub mod campaign;
 pub mod dumps;
@@ -81,6 +85,11 @@ pub enum Order {
         salvo: barrage::Salvo,
         note: String,
     },
+    AntiArmor {
+        attacker: armor::Force,
+        defender: armor::Force,
+        shift: u8,
+    },
     EndCombat {},
     Move {
         id: usize,
@@ -145,6 +154,7 @@ pub struct Game {
     pub dumps: Vec<dumps::Dump>,
     pub march: march::State,
     pub barrage: barrage::State,
+    armor_targets: BTreeMap<HexId, usize>,
     pub in_combat: bool,
     first: Side,
     pub awaiting_stage: bool,
@@ -221,6 +231,7 @@ impl Game {
             dumps: Vec::new(),
             march: march::State::default(),
             barrage: barrage::State::default(),
+            armor_targets: BTreeMap::new(),
             in_combat: false,
             first: setup.first,
             awaiting_stage: false,
@@ -378,15 +389,24 @@ impl Game {
                 note: reason,
             } => {
                 note(reason)?;
+                if !self.armor_targets.is_empty() {
+                    return Err("Resolve barrages before anti-armor fire.");
+                }
                 let result = self.resolve_barrage(salvo)?;
                 self.in_combat = true;
                 Ok(format!("{result} {reason}"))
             }
+            Order::AntiArmor {
+                attacker,
+                defender,
+                shift,
+            } => self.anti_armor(*attacker, *defender, *shift),
             Order::EndCombat {} => {
                 if !self.in_combat {
                     return Err("No open combat segment.");
                 }
                 self.barrage.end_segment();
+                self.armor_targets.clear();
                 self.in_combat = false;
                 Ok("Combat segment ended. Artillery pins cleared.".into())
             }
@@ -509,6 +529,7 @@ impl Game {
             Order::EndTurn { note: reason } => {
                 note(reason)?;
                 self.barrage.end_segment();
+                self.armor_targets.clear();
                 self.in_combat = false;
                 self.march.end_portion();
                 if self.active == self.first {

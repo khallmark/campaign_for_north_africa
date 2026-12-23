@@ -31,7 +31,7 @@ pub struct Salvo {
 pub struct State {
     fired: BTreeSet<(HexId, usize)>,
     pins: BTreeSet<usize>,
-    toe: BTreeMap<usize, u16>,
+    pub(super) toe: BTreeMap<usize, u16>,
 }
 
 impl State {
@@ -81,7 +81,7 @@ fn truck_losses(column: usize, roll: u8) -> u16 {
 
 impl Game {
     // §12.42: target die first, not sorted and not added.
-    fn barrage_roll(&mut self) -> Result<u8, &'static str> {
+    pub(super) fn combat_roll(&mut self) -> Result<u8, &'static str> {
         Ok(10 * self.die()? + self.die()?)
     }
 
@@ -119,7 +119,7 @@ impl Game {
         );
         let (loss, pin) = match column.checked_sub(usize::from(salvo.shift)) {
             Some(c) => {
-                let roll = self.barrage_roll()?;
+                let roll = self.combat_roll()?;
                 report.push_str(&format!("Roll {roll}. "));
                 land(salvo.target, c, roll)
             }
@@ -140,7 +140,7 @@ impl Game {
         }
         // §12.46: even when terrain negates the land attack, trucks get no shift.
         if salvo.trucks > 0 {
-            let roll = self.barrage_roll()?;
+            let roll = self.combat_roll()?;
             let direct = truck_losses(column, roll);
             let mounted = if salvo.mounted { lost } else { 0 };
             let total = (direct + mounted).min(salvo.trucks);

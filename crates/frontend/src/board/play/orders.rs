@@ -9,8 +9,10 @@ use cna_map::{
 use cna_sim::{
     official::strength::{Allocation, Fire},
     tabletop::{
+        armor::Force,
         barrage::{Salvo, Target},
         march::{Drive, Route, Surface},
+        Order,
     },
 };
 use wasm_bindgen::JsCast;
@@ -119,9 +121,56 @@ pub(super) fn salvo(b: &Board) -> Result<Salvo, &'static str> {
     })
 }
 
+pub(super) fn armor(b: &Board) -> Result<Order, &'static str> {
+    let force = |id, side: &str| -> Result<Force, &'static str> {
+        let number = |key: &str| {
+            input(&format!("armor-{side}-{key}"))
+                .trim()
+                .parse()
+                .map_err(|_| "Enter whole numbers for both armor units.")
+        };
+        Ok(Force {
+            id,
+            toe: number("toe")?,
+            protection: number("protection")?,
+            rating: number("rating")?,
+        })
+    };
+    Ok(Order::AntiArmor {
+        attacker: force(b.selected.unwrap(), "a")?,
+        defender: force(
+            selection("armor-target")
+                .parse()
+                .map_err(|_| "Choose a defender.")?,
+            "d",
+        )?,
+        shift: input("armor-shift")
+            .trim()
+            .parse()
+            .map_err(|_| "Enter a nonnegative defensive shift.")?,
+    })
+}
+
 pub(in crate::board) fn preview(b: &Board) {
     let game = b.game.as_ref().unwrap();
     element("play-error").set_text_content(None);
+    if b.modal == Some("play-armor") {
+        let id = selection("armor-target").parse().unwrap();
+        let toe = element("armor-d-toe").unchecked_into::<HtmlInputElement>();
+        toe.set_value(
+            &game
+                .barrage
+                .remaining(id)
+                .map(|n| n.to_string())
+                .unwrap_or_default(),
+        );
+        for field in ["armor-d-rating", "armor-d-protection"] {
+            element(field)
+                .unchecked_into::<HtmlInputElement>()
+                .set_value("");
+        }
+        return;
+    }
     let result = if b.modal == Some("play-march") {
         let origin = b.play_piece(b.selected.unwrap()).unwrap().hex;
         let path = input("route-path");
@@ -223,7 +272,7 @@ pub(super) fn panel(b: &Board, name: &str) -> String {
         })
         .peekable();
     let Some(first) = targets.peek() else {
-        return format!("<h2>No adjacent enemy</h2><p>Counter {} at {} needs an enemy in a neighboring hex for a land barrage.</p>", piece.id, piece.hex);
+        return format!("<h2>No adjacent enemy</h2><p>Counter {} at {} needs an enemy in a neighboring hex for this attack.</p>", piece.id, piece.hex);
     };
     let remaining = game.barrage.remaining(first.id);
     let options: String = targets
@@ -237,6 +286,31 @@ pub(super) fn panel(b: &Board, name: &str) -> String {
             )
         })
         .collect();
+    if name == "play-armor" {
+        let fields = |side: &str, toe: Option<u16>| {
+            format!(
+                r#"<div class="score-grid">{}{}{}</div>"#,
+                field(
+                    &format!("armor-{side}-toe"),
+                    "Current TOE",
+                    &toe.map(|n| n.to_string()).unwrap_or_default()
+                ),
+                field(&format!("armor-{side}-rating"), "Anti-armor rating", ""),
+                field(&format!("armor-{side}-protection"), "Armor protection", "")
+            )
+        };
+        return format!(
+            r#"<h2>Anti-armor fire · {}</h2><p>Use one fully committed tank unit per side. Confirm eligibility, ammunition and crossings first. Enter 0 rating for no fire. Both sides fire before losses. Track wrecks separately.</p>
+        <h3>Attacker · #{}</h3>{}<div class="combat-grid"><label>Defender<select id="armor-target">{options}</select></label>{}</div>{}
+        <p>For mixed forces or halftracks use Combat result.</p>{}"#,
+            piece.hex,
+            piece.id,
+            fields("a", game.barrage.remaining(piece.id)),
+            field("armor-shift", "Defensive column shift", "0"),
+            fields("d", remaining),
+            submit("play-armor", "Resolve both sides")
+        );
+    }
     format!(
         r#"<h2>Artillery barrage · {}</h2><p>Resolve a single salvo against an adjacent unit. Confirm artillery eligibility, ammunition and any simultaneous fire first. Losses apply immediately.</p>
     <div class="combat-grid"><label>Adjacent target<select id="salvo-target">{options}</select></label><label>Target class<select id="salvo-class"><option value="infantry">Infantry</option><option value="armor">Armor</option><option value="gun">Gun</option></select></label></div>

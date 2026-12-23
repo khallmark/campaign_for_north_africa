@@ -30,7 +30,7 @@ fn raw(terms: &[(u16, u16)]) -> Result<u64, &'static str> {
         .sum())
 }
 
-fn actual(n: u64) -> u64 {
+pub(crate) fn actual(n: u64) -> u64 {
     (n + 5) / 10
 }
 

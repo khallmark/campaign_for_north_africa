@@ -34,17 +34,21 @@ losses for manual assignment. After barrages, **Anti-armor** resolves a duel
 between two adjacent tank units. Both fire at full committed strength before
 the game applies damage against armor protection. Track wrecks separately.
 
-Next, choose **Close assault** for one foot infantry counter against a lone
-adjacent defender. Confirm unit types, ammunition, ratings and other shifts.
-The game applies raw superiority and pins, rolls both sides and records losses.
+Next, choose **Close assault** to commit infantry and tanks from one hex
+against a whole adjacent stack. Confirm unit types, ammunition, ratings and
+other shifts. Each infantry TOE supports one tank TOE in its hex. The preview
+applies pins, unsupported tank penalties and raw superiority before rolling.
+Each player chooses infantry or tanks first for casualties. The game rounds
+losses once for each force, then removes whole TOE in that priority order,
+top to bottom within each kind. Survivors retreat together at their own CP costs.
 For the gap at defender +2, rolls 34–36 count as 5% losses. Pass the browser
 to the defender to plot a retreat or stand. Skipped steps add 10% each unless
 you confirm a major city. The decision survives a reload and blocks new orders.
-Apply reported DP, RP and prisoner transfers by hand. Retreat CP appear in the
+Apply reported DP, RP, retreat fuel and prisoner or equipment transfers by hand. Retreat CP appear in the
 unit detail separately from voluntary marches.
 
 **End combat segment** clears pins and allows movement again. Use **Combat
-result** for mixed forces, halftracks and other attacks. Whole-counter eliminations leave the map;
+result** for multi-hex attacks, partial commitments, guns and halftracks. Whole-counter eliminations leave the map;
 exact fuel costs debit the entered ledger and reject insufficient stock. Unknown
 supplies stay unknown. Dice use the recorded ChaCha8 stream and public setup seed.
 Both players complete their portion before the next stage can begin. Preliminary

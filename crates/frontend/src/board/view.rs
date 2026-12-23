@@ -102,8 +102,8 @@ pub(super) fn roster(b: &Board) -> String {
 pub(super) fn detail(b: &Board) -> String {
     if let Some(p) = b.game.as_ref().and_then(|g| g.assault.pending.as_ref()) {
         return format!(
-            r#"<div class="panel-empty"><h2>Defender’s decision</h2><p>Counter #{} at {} must retreat {} or take extra losses.</p><button class="primary" data-action="retreat">Resolve retreat</button></div>"#,
-            p.defender.id, p.origin, p.required
+            r#"<div class="panel-empty"><h2>Defender’s decision</h2><p>Defending force at {} must retreat {} or take extra losses.</p><button class="primary" data-action="retreat">Resolve retreat</button></div>"#,
+            p.origin, p.required
         );
     }
     let Some(c) = b.selected() else {

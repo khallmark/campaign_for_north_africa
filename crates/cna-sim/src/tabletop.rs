@@ -97,6 +97,12 @@ pub enum Order {
         defense: assault::Defense,
         shift: i8,
     },
+    CombinedAssault {
+        attackers: Vec<assault::Unit>,
+        defenders: Vec<assault::Unit>,
+        defense: assault::Defense,
+        shift: i8,
+    },
     Retreat {
         path: Vec<HexId>,
         surface: march::Surface,
@@ -396,7 +402,18 @@ impl Game {
                 defender,
                 defense,
                 shift,
-            } => self.close_assault(*attacker, *defender, *defense, *shift),
+            } => self.close_assault(
+                &[(*attacker).into()],
+                &[(*defender).into()],
+                *defense,
+                *shift,
+            ),
+            Order::CombinedAssault {
+                attackers,
+                defenders,
+                defense,
+                shift,
+            } => self.close_assault(attackers, defenders, *defense, *shift),
             Order::Retreat {
                 path,
                 surface,

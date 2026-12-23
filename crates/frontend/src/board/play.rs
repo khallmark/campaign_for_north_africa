@@ -126,7 +126,7 @@ pub(super) fn status(game: &Game) -> String {
     } else if let Some(winner) = game.winner {
         format!("{} wins by concession", side_name(winner))
     } else if let Some(p) = &game.assault.pending {
-        format!("Defender #{} · retreat or stand", p.defender.id)
+        format!("{} · retreat or stand", p.origin)
     } else if game.ready_to_score() {
         if game.scenario().is_some() {
             "Scenario complete · score objectives".into()
@@ -344,9 +344,9 @@ impl Board {
                 note: "Single salvo resolved.".into(),
             },
             "play-armor" => orders::armor(self)?,
-            "play-assault" => assault::order(self)?,
+            "play-assault" => assault::order()?,
             "play-retreat" => {
-                let id = self
+                let defenders = self
                     .game
                     .as_ref()
                     .unwrap()
@@ -354,10 +354,14 @@ impl Board {
                     .pending
                     .as_ref()
                     .unwrap()
-                    .defender
-                    .id;
+                    .defenders
+                    .clone();
                 self.issue(assault::withdraw()?)?;
-                self.selected = Some(id);
+                self.selected = defenders
+                    .iter()
+                    .find(|u| self.play_piece(u.id).is_some_and(|p| !p.eliminated))
+                    .map(|u| u.id)
+                    .or(Some(defenders[0].id));
                 return Ok(());
             }
             "play-end-combat" => Order::EndCombat {},

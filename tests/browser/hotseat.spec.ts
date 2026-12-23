@@ -158,18 +158,60 @@ test('Italian scenarios deploy fixed forces and score only after the last portio
   await expect(page.locator('.calendar-chip')).toContainText('Commonwealth strategic victory');
 });
 
-test('close assault resumes the defender decision and prices a tracked retreat', async ({ page }) => {
-  const errors = await startGame(page);
+async function assaultSetup(page: Page, mixed = false) {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/');
   await page.locator('[data-action=play]').click();
-  await page.getByText('Save / replace this game', { exact: true }).click();
-  const json = page.getByLabel('Session JSON');
-  const save = JSON.parse(await json.inputValue());
-  Object.assign(save.setup.pieces[0], { hex: 'D1027', identity: 'unit-commonwealth-1-2-gurkha-rifles' });
-  Object.assign(save.setup.pieces[1], { hex: 'D1026', identity: 'unit-italian-114th-infantry-bn' });
-  await json.fill(JSON.stringify(save));
-  await page.getByRole('button', { name: 'Replace with imported game' }).click();
+  await page.getByText('Import a saved game', { exact: true }).click();
+  const identities = ['unit-commonwealth-1-2-gurkha-rifles', 'unit-italian-114th-infantry-bn'];
+  if (mixed) identities.push('unit-commonwealth-2nd-bays', 'unit-italian-vii-m-tank-bn');
+  const pieces = identities.map((identity, i) => ({
+    identity, id: i + 1, side: i % 2 ? 'axis' : 'commonwealth', hex: i % 2 ? 'D1026' : 'D1027',
+    supplies: null, dug_in: false, eliminated: false,
+  }));
+  await page.getByLabel('Session JSON').fill(JSON.stringify({
+    schema: 1, orders: [], setup: { name: 'Adjacent stacks', first: 'axis', seed: 2026, pieces,
+      mode: 'abstract47', calendar: { game_turn: 1, operations_stage: 1 } },
+  }));
+  await page.getByRole('button', { name: 'Import game', exact: true }).click();
   await page.locator('#board-roster [data-counter="2"]').click();
   await page.locator('[data-action=assault]').click();
+  return errors;
+}
+
+test('mixed stacks resolve once, respect casualty priority and retreat at separate costs', async ({ page }) => {
+  const errors = await assaultSetup(page, true);
+  await expect(page.locator('#assault-target option')).toHaveCount(1);
+  await page.locator('#assault-a-4-include').check();
+  for (const [side, id] of [['a', 4], ['d', 3]]) {
+    await page.locator(`#assault-${side}-toe`).fill('4');
+    await page.locator(`#assault-${side}-rating`).fill('4');
+    await expect(page.locator(`#assault-${side}-${id}-kind`)).toHaveValue('tank');
+    await page.locator(`#assault-${side}-${id}-toe`).fill('6');
+    await page.locator(`#assault-${side}-${id}-rating`).fill('7');
+  }
+  await page.locator('#assault-defenders-first').selectOption('tank');
+  await page.locator('#assault-shift').fill('3');
+  await expect(page.locator('#assault-preview')).toContainText('Attack 58 raw → 5 actual (2 unsupported tank TOE) · Defense 58 raw → 5 actual');
+  await page.locator('[data-action=play-assault]').click();
+  await expect(page.locator('#board-dialog')).toContainText('#2 lost 2 TOE; 2 left');
+  await page.reload();
+  await page.locator('#board-detail [data-action=retreat]').click();
+  await page.locator('[data-action=withdraw-step][data-hex=D1028]').click();
+  await expect(page.locator('#withdraw-preview')).toContainText('#3 lost 2 TOE; 4 left');
+  await page.locator('[data-action=play-retreat]').click();
+  await page.reload();
+  for (const [id, cp] of [[1, '3/2'], [3, '2']]) {
+    await page.locator(`#board-roster [data-counter="${id}"]`).click();
+    await expect(page.locator('#board-detail')).toContainText('D1028');
+    await expect(page.locator('#board-detail')).toContainText(`4 TOE left · ${cp} CP retreated`);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('close assault resumes the defender decision and prices a tracked retreat', async ({ page }) => {
+  const errors = await assaultSetup(page);
   for (const side of ['a', 'd']) {
     await page.locator(`#assault-${side}-toe`).fill('10');
     await page.locator(`#assault-${side}-rating`).fill('4');

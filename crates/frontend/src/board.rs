@@ -616,10 +616,8 @@ pub fn mount() -> Result<(), JsValue> {
         BOARD.with(|b| {
             let b = b.borrow();
             if event.type_() == "input"
-                && matches!(
-                    target.id().as_str(),
-                    "assault-target" | "withdraw-city" | "withdraw-surface"
-                )
+                && (target.id().starts_with("assault-")
+                    || matches!(target.id().as_str(), "withdraw-city" | "withdraw-surface"))
             {
                 play::assault::refresh(&b);
             }

@@ -52,21 +52,7 @@ fn dice_sum(roll: u8) -> Result<u8, &'static str> {
     }
 }
 
-pub(super) fn resolve(
-    a_raw: u64,
-    d_raw: u64,
-    shift: i8,
-    a_roll: u8,
-    d_roll: u8,
-) -> Result<Outcome, &'static str> {
-    let a = dice_sum(a_roll)?;
-    let d = dice_sum(d_roll)?;
-    let differential = if a_raw < 10 && d_raw < 10 {
-        a_raw as i64 - d_raw as i64
-    } else {
-        let actual = |raw: u64| (raw / 10) as i64 + i64::from(raw % 10 >= 5);
-        actual(a_raw) - actual(d_raw)
-    };
+pub(super) fn column(a_raw: u64, d_raw: u64, differential: i64, shift: i8) -> usize {
     // §15.51 compares raw strengths, not the rounded differential.
     let superiority = if a_raw > d_raw && a_raw / 2 >= d_raw {
         2
@@ -76,7 +62,17 @@ pub(super) fn resolve(
         0
     };
     let base = COLUMN_STARTS.partition_point(|&start| start <= differential);
-    let column = (base as i16 + i16::from(shift) + superiority).clamp(0, 17) as usize;
+    (base as i16 + i16::from(shift) + superiority).clamp(0, 17) as usize
+}
+
+pub(super) fn roll(
+    differential: i64,
+    column: usize,
+    a_roll: u8,
+    d_roll: u8,
+) -> Result<Outcome, &'static str> {
+    let a = dice_sum(a_roll)?;
+    let d = dice_sum(d_roll)?;
     let percentage = |rows: &[[u8; 18]; 8], roll| {
         rows.iter()
             .position(|row| roll <= row[column])
@@ -128,24 +124,32 @@ pub(super) fn resolve(
     })
 }
 
-// §15.83: round raw losses first, then remove sufficient whole TOE to absorb them.
-pub(super) fn losses(toe: u16, rating: u16, pct: u8, round_up: bool) -> u16 {
-    if rating == 0 {
-        return 0;
-    }
-    let rating = u64::from(rating);
-    let scaled = u64::from(toe) * rating * u64::from(pct);
-    let raw = if round_up {
-        scaled.div_ceil(100)
-    } else {
-        scaled / 100
-    };
-    raw.div_ceil(rating).min(u64::from(toe)) as u16
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::{allocate, force::Strength, Arm, Unit};
     use super::*;
+
+    fn resolve(a: u64, d: u64, shift: i8, ar: u8, dr: u8) -> Result<Outcome, &'static str> {
+        let strength = |raw| Strength {
+            raw,
+            ..Default::default()
+        };
+        let diff = strength(a).effective(d) as i64 - strength(d).effective(a) as i64;
+        roll(diff, column(a, d, diff, shift), ar, dr)
+    }
+
+    fn losses(toe: u16, rating: u16, pct: u8, round_up: bool) -> u16 {
+        allocate(
+            &[Unit {
+                id: 1,
+                toe,
+                rating,
+                arm: Arm::Infantry,
+            }],
+            pct,
+            round_up,
+        )[0]
+    }
 
     #[test]
     fn raw_superiority_and_separate_dice_in_rule_examples() {

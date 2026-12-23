@@ -6,6 +6,12 @@ import test from 'node:test';
 import { build, createServer, preview } from 'vite';
 import reviewConfig from '../vite.config.js';
 
+// Each fixture tears down its Vite listener. Do not reuse a pooled socket
+// across listeners or after a HEAD response closes the connection on macOS.
+function requestOnce(url, options = {}) {
+  return fetch(url, { ...options, headers: { ...options.headers, connection: 'close' } });
+}
+
 async function fixture(t, enabled = true) {
   const cwd = process.cwd();
   const previous = process.env.CNA_PRIVATE_REVIEW_TILES;
@@ -167,7 +173,7 @@ for (const enabled of [false, true]) {
     }
     for (const path of paths) {
       for (const method of ['GET', 'HEAD']) {
-        const response = await fetch(base + path, { method, headers: { accept: 'application/octet-stream' } });
+        const response = await requestOnce(base + path, { method, headers: { accept: 'application/octet-stream' } });
         const bytes = Buffer.from(await response.arrayBuffer());
         if (path.endsWith('?import') && response.status === 200) {
           // Vite can export a URL for an unresolved encoded filename. That is
@@ -175,7 +181,7 @@ for (const enabled of [false, true]) {
           if (method === 'GET') {
             const target = /^export default "(\/[^"\n]+)"/.exec(bytes.toString());
             assert.ok(target, `${path}: expected a URL-only module`);
-            const file = await fetch(base + target[1], { headers: { accept: 'application/octet-stream' } });
+            const file = await requestOnce(base + target[1], { headers: { accept: 'application/octet-stream' } });
             assert.ok([403, 404].includes(file.status), `${target[1]}: ${file.status}`);
           }
         } else {
@@ -188,18 +194,18 @@ for (const enabled of [false, true]) {
     // Encoded separators are not file routes in Vite. HTML navigation may use
     // the SPA fallback, but it must return the fixture page, never DB content.
     for (const path of ['/data%2Fcatalog.sqlite', '/data%252Fcatalog.sqlite', `/@fs/${encodeURIComponent(root + '/data/catalog.sqlite')}`]) {
-      const response = await fetch(base + path, { headers: { accept: 'text/html' } });
+      const response = await requestOnce(base + path, { headers: { accept: 'text/html' } });
       assert.match(response.headers.get('content-type'), /^text\/html/);
       const text = await response.text();
       assert.match(text, /Synthetic route fixture/);
       assert.equal(text.includes('PRIVATE_DATABASE_FIXTURE'), false);
     }
-    assert.match(await (await fetch(base + '/')).text(), /Synthetic route fixture/);
-    assert.deepEqual(await (await fetch(base + '/data/safe.json')).json(), { safe: true });
-    assert.equal((await fetch(base + '/@vite/client')).status, 200);
-    const token = await fetch(base + '/__source-tokens/' + encodeURIComponent(Object.keys(assets)[0]), { headers: { accept: 'image/png' } });
+    assert.match(await (await requestOnce(base + '/')).text(), /Synthetic route fixture/);
+    assert.deepEqual(await (await requestOnce(base + '/data/safe.json')).json(), { safe: true });
+    assert.equal((await requestOnce(base + '/@vite/client')).status, 200);
+    const token = await requestOnce(base + '/__source-tokens/' + encodeURIComponent(Object.keys(assets)[0]), { headers: { accept: 'image/png' } });
     assert.equal(token.status, enabled ? 200 : 404);
-    const tiles = await fetch(base + '/tiles/map/manifest.json', { headers: { accept: 'application/json' } });
+    const tiles = await requestOnce(base + '/tiles/map/manifest.json', { headers: { accept: 'application/json' } });
     assert.equal(tiles.status, enabled ? 200 : 404);
     if (enabled) assert.deepEqual(await tiles.json(), { review: true });
   });

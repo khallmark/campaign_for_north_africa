@@ -1,4 +1,116 @@
 mod official {
+    mod capability {
+        use cna_sim::{
+            contract::route::Points,
+            official::capability::{Activity, Capability, Cohesion},
+        };
+
+        fn points(numerator: u32, denominator: u32) -> Points {
+            Points {
+                numerator,
+                denominator: denominator.try_into().unwrap(),
+            }
+        }
+
+        #[test]
+        fn rnf_expenditure_applies_excess_before_assault_and_retains_it_across_player_portions() {
+            // R79 p12 §6.14: RNF retreats for six of its eight CP before its
+            // own player portion. §6.22: excess reduces cohesion immediately.
+            let mut rnf = Capability::new(Cohesion::whole(-2)).unwrap();
+            rnf.spend(8, points(6, 1), Activity::Movement).unwrap();
+            assert_eq!(rnf.cohesion, Cohesion::whole(-2));
+            rnf.spend(8, points(5, 1), Activity::Combat).unwrap();
+            assert_eq!(rnf.spent, points(11, 1));
+            assert_eq!(rnf.cohesion, Cohesion::whole(-5));
+            rnf.spend(8, points(1, 1), Activity::Movement).unwrap();
+            assert_eq!(rnf.cohesion, Cohesion::whole(-6)); // not charged the earlier excess again
+            rnf.finish_stage().unwrap();
+            assert_eq!(rnf.spent, points(0, 1));
+            assert_eq!(rnf.cohesion, Cohesion::whole(-6));
+            rnf.finish_stage().unwrap(); // a whole subsequent idle stage
+            assert_eq!(rnf.cohesion, Cohesion::whole(-1));
+        }
+
+        #[test]
+        fn fractional_overrun_and_collapse_are_exact_and_rejected_actions_are_atomic() {
+            let mut unit = Capability::new(Cohesion::whole(-25)).unwrap();
+            unit.spend(8, points(17, 2), Activity::Movement).unwrap();
+            assert_eq!(
+                unit.cohesion,
+                Cohesion {
+                    numerator: -51,
+                    denominator: 2.try_into().unwrap()
+                }
+            );
+            assert!(unit.cohesion.can_fight_or_move());
+            unit.spend(8, points(1, 2), Activity::Movement).unwrap();
+            assert_eq!(unit.cohesion, Cohesion::whole(-26));
+            assert!(!unit.cohesion.can_fight_or_move());
+            let before = unit.clone();
+            assert!(unit.spend(8, points(5, 1), Activity::Combat).is_err());
+            assert_eq!(unit, before);
+
+            let mut overshoot = Capability::new(Cohesion::whole(-25)).unwrap();
+            overshoot.spend(8, points(13, 1), Activity::Combat).unwrap();
+            assert_eq!(overshoot.cohesion, Cohesion::whole(-30));
+            overshoot.spend(8, points(0, 1), Activity::Other).unwrap();
+            assert_eq!(overshoot.cohesion, Cohesion::whole(-30));
+        }
+
+        #[test]
+        fn zero_cpa_guns_can_act_but_cannot_move() {
+            let mut gun = Capability::new(Cohesion::whole(0)).unwrap();
+            assert!(gun.spend(0, points(1, 2), Activity::Movement).is_err());
+            assert_eq!(gun.spent, points(0, 1));
+            gun.spend(0, points(10, 1), Activity::Combat).unwrap();
+            assert_eq!(gun.cohesion, Cohesion::whole(0));
+            gun.spend(0, points(1, 1), Activity::Combat).unwrap();
+            assert_eq!(gun.cohesion, Cohesion::whole(-1));
+        }
+
+        #[test]
+        fn idle_recovery_never_creates_positive_cohesion_and_training_does_not_rest() {
+            for (initial, trained, expected) in [
+                (-7, false, -2),
+                (-1, false, 0),
+                (3, false, 3),
+                (-7, true, -7),
+            ] {
+                let mut unit = Capability::new(Cohesion::whole(initial)).unwrap();
+                unit.trained_this_stage = trained;
+                unit.finish_stage().unwrap();
+                assert_eq!(unit.cohesion, Cohesion::whole(expected));
+                assert!(!unit.trained_this_stage);
+            }
+        }
+
+        #[test]
+        fn assault_loss_threshold_is_inclusive_and_fractional_toe_is_not_rounded() {
+            for (lost, expected) in [
+                (points(29, 10), -1),
+                (points(3, 1), -4),
+                (points(31, 10), -4),
+            ] {
+                let mut unit = Capability::new(Cohesion::whole(-1)).unwrap();
+                unit.close_assault_result(lost, points(10, 1), false)
+                    .unwrap();
+                assert_eq!(unit.cohesion, Cohesion::whole(expected));
+            }
+            let mut unit = Capability::new(Cohesion::whole(9)).unwrap();
+            unit.close_assault_result(points(0, 1), points(5, 2), true)
+                .unwrap();
+            assert_eq!(unit.cohesion, Cohesion::whole(10));
+            unit.close_assault_result(points(3, 4), points(5, 2), false)
+                .unwrap();
+            assert_eq!(unit.cohesion, Cohesion::whole(7));
+            let before = unit.clone();
+            assert!(unit
+                .close_assault_result(points(3, 1), points(5, 2), true)
+                .is_err());
+            assert_eq!(unit, before);
+        }
+    }
+
     mod reducer {
         use cna_sim::{
             contract::command::{Command, Event, Outcome, RandomDraw, SchemaVersion},
